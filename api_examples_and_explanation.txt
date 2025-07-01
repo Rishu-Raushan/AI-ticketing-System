@@ -1,0 +1,324 @@
+# API Endpoints: Detailed Explanation and Examples
+
+---
+
+## 1. User Registration
+**POST /api/users/register**
+- Registers a new user with username, email, and password.
+- Example request:
+  ```json
+  {
+    "username": "alice",
+    "email": "alice@example.com",
+    "password": "securepassword"
+  }
+  ```
+- Example response:
+  ```json
+  {
+    "id": "60f1c2...",
+    "username": "alice",
+    "email": "alice@example.com",
+    "is_active": true,
+    "is_admin": false
+  }
+  ```
+
+---
+
+## 2. Login
+**POST /api/auth/login**
+- Authenticates a user and returns a JWT token.
+- Example request (form data):
+  ```
+  username=alice&password=securepassword
+  ```
+- Example response:
+  ```json
+  {
+    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "token_type": "bearer"
+  }
+  ```
+
+---
+
+## 3. Create Ticket
+**POST /api/tickets**
+- Creates a new ticket for the logged-in user.
+- Requires Authorization header: `Bearer <access_token>`
+- Example request:
+  ```json
+  {
+    "title": "Cannot login",
+    "description": "I am unable to login to my account."
+  }
+  ```
+- Example response:
+  ```json
+  {
+    "_id": "60f1c3...",
+    "title": "Cannot login",
+    "description": "I am unable to login to my account.",
+    "status": "open",
+    "owner_id": "60f1c2...",
+    "assigned_to_id": null
+  }
+  ```
+
+---
+
+## 4. List Tickets
+**GET /api/tickets**
+- Lists tickets for the logged-in user.
+- Requires Authorization header.
+- Example response:
+  ```json
+  [
+    {
+      "_id": "60f1c3...",
+      "title": "Cannot login",
+      "status": "open"
+    },
+    ...
+  ]
+  ```
+
+---
+
+## 5. Add Comment to Ticket
+**POST /api/tickets/{ticket_id}/comment**
+- Adds a comment to a ticket.
+- Requires Authorization header.
+- Example request (raw text):
+  ```
+  This is a comment on the ticket.
+  ```
+- Example response:
+  ```json
+  {
+    "_id": "60f1c4...",
+    "ticket_id": "60f1c3...",
+    "user_id": "60f1c2...",
+    "comment": "This is a comment on the ticket.",
+    "timestamp": "2025-06-27T12:34:56.789Z"
+  }
+  ```
+
+---
+
+## 6. Get Notifications
+**GET /api/notifications**
+- Lists notifications for the logged-in user.
+- Requires Authorization header.
+- Example response:
+  ```json
+  [
+    {
+      "_id": "60f1c5...",
+      "user_id": "60f1c2...",
+      "message": "You have been assigned to ticket 60f1c3...",
+      "timestamp": "2025-06-27T12:35:00.000Z",
+      "read": false
+    }
+  ]
+  ```
+
+---
+
+## 7. AI Suggestion
+**POST /api/ai/suggest**
+- Sends ticket text to Gemini AI and returns a suggested response.
+- Requires Authorization header.
+- Example request:
+  ```json
+  {
+    "ticket_text": "How do I reset my password?"
+  }
+  ```
+- Example response:
+  ```json
+  {
+    "suggestion": "To reset your password, click on 'Forgot Password' on the login page and follow the instructions."
+  }
+  ```
+
+---
+
+## 8. File Upload
+**POST /api/files/upload/{ticket_id}**
+- Uploads a file attachment to a ticket.
+- Requires Authorization header.
+- Example: Use form-data with a file field named `file`.
+- Example response:
+  ```json
+  {
+    "filename": "60f1c3..._file.png"
+  }
+  ```
+
+---
+
+## 9. Admin APIs (examples)
+- **GET /api/users/admin/list**: List all users (admin only).
+- **POST /api/users/admin/{user_id}/activate**: Activate a user (admin only).
+- **GET /api/tickets/admin/stats**: Get ticket analytics (admin only).
+
+---
+
+# Sequence Example (User Flow)
+1. Register a user (`/api/users/register`)
+2. Login to get a token (`/api/auth/login`)
+3. Create a ticket (`/api/tickets` with token)
+4. Add a comment (`/api/tickets/{ticket_id}/comment`)
+5. Get notifications (`/api/notifications`)
+6. Use AI suggestion (`/api/ai/suggest`)
+7. (Admin) List users, manage tickets, view analytics
+
+---
+
+For more, see the README or API docs at `/docs`.
+
+---
+
+# AI Ticket System API Examples and Explanations
+
+## User Management
+
+### Register a User
+```json
+POST /users/register
+{
+  "username": "john_doe",
+  "email": "john@example.com",
+  "password": "securepassword123"
+}
+```
+
+### Create a Moderator with Skills
+```json
+POST /users/moderator/create
+{
+  "username": "tech_mod",
+  "email": "techmod@example.com",
+  "password": "securepassword123",
+  "skills": ["python", "react", "database", "networking"]
+}
+```
+
+### Update Moderator Skills
+```json
+POST /users/admin/{user_id}/update-skills
+{
+  "skills": ["python", "react", "docker", "kubernetes", "security"]
+}
+```
+
+### Make Existing User a Moderator
+```
+POST /users/admin/{user_id}/make-moderator
+```
+
+### Remove Moderator Role
+```
+POST /users/admin/{user_id}/remove-moderator
+```
+
+## Ticket Management
+
+### Create a Ticket (Regular User)
+```json
+POST /tickets/
+{
+  "title": "Cannot access database",
+  "description": "I'm getting a connection refused error when trying to connect to the MongoDB instance. The error occurs after upgrading to the latest version."
+}
+```
+
+### Search Tickets with Advanced Filters
+```
+GET /tickets/search?status=open&priority=high&skill=database&ticket_type=bug
+```
+
+### Get Ticket Statistics
+```
+GET /tickets/admin/stats
+```
+Response:
+```json
+{
+  "open_count": 12,
+  "closed_count": 45,
+  "avg_resolution_hours": 8.5
+}
+```
+
+## AI Integration
+
+### Analyze a Ticket with AI
+```json
+POST /ai/analyze-ticket
+{
+  "title": "Server crashing under high load",
+  "description": "Our production server keeps crashing when user load exceeds 1000 concurrent users. We need help optimizing our Node.js application to handle higher loads. The issue seems related to database connection pooling."
+}
+```
+
+Response:
+```json
+{
+  "required_skills": ["node.js", "database", "performance optimization", "connection pooling"],
+  "priority": "high",
+  "notes": "This appears to be a performance issue related to database connection handling. Check connection pooling settings, implement proper connection closing, and consider scaling options.",
+  "ticket_type": "bug"
+}
+```
+
+### Get AI Suggestion for Ticket Resolution
+```json
+POST /ai/suggest
+{
+  "ticket_text": "I'm getting a CORS error when trying to access the API from my frontend application."
+}
+```
+
+Response:
+```json
+{
+  "suggestion": "This appears to be a Cross-Origin Resource Sharing (CORS) issue. You need to configure your server to allow requests from your frontend domain. In your FastAPI app, you can add CORS middleware:\n\n```python\nfrom fastapi.middleware.cors import CORSMiddleware\n\napp.add_middleware(\n    CORSMiddleware,\n    allow_origins=[\"http://yourfrontenddomain.com\"],\n    allow_credentials=True,\n    allow_methods=[\"*\"],\n    allow_headers=[\"*\"],\n)\n```\n\nMake sure to replace 'yourfrontenddomain.com' with your actual frontend domain."
+}
+```
+
+## Event-Driven Process Flow
+
+1. User creates a ticket via `POST /tickets/`
+2. System adds the ticket to the database with default values
+3. Background process runs `analyze_ticket_content` using Gemini AI
+4. AI analysis determines:
+   - Required skills for handling the ticket
+   - Priority level (low, medium, high, critical)
+   - Helpful notes for the assignee
+   - Ticket type classification
+5. System updates the ticket with AI analysis results
+6. System searches for moderators with matching skills
+7. If a moderator with matching skills is found, the ticket is assigned
+8. Notifications are sent to the assignee via:
+   - In-app notification
+   - WebSocket real-time notification
+   - Email notification
+9. If no matching moderator is found, the ticket is assigned to an admin
+
+## WebSocket Notifications
+
+Connect to the WebSocket endpoint to receive real-time notifications:
+```
+ws://localhost:8000/ws/notifications/{user_id}
+```
+
+The server will send JSON messages when events occur, such as:
+```json
+{
+  "message": "You have been assigned ticket 'Server crashing under high load' (ID: 6123e4567890abcdef123456)",
+  "timestamp": "2025-06-28T14:32:15.123456"
+}
+```

@@ -1,0 +1,2 @@
+
+# MONGODB_URL=mongodb+srv://youtubeuser:rishu123@cluster0.2sqsr.mongodb.net/ai_ticket_db

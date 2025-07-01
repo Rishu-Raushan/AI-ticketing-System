@@ -1,0 +1,30 @@
+version: "3.8"
+services:
+  backend:
+    build: .
+    container_name: ai-ticket-backend
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    depends_on:
+      - mongo
+    volumes:
+      - ./uploads:/app/uploads
+  frontend:
+    build: ./frontend
+    container_name: ai-ticket-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+  mongo:
+    image: mongo:6
+    container_name: ai-ticket-mongo
+    restart: always
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+volumes:
+  mongo_data:

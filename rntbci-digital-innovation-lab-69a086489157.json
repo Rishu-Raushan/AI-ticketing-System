@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "rntbci-digital-innovation-lab",
+  "private_key_id": "69a08648915728160bc9ec9178f278197c4d251a",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC9NYWXyOsHwQOv\nxbSHUbSpuXpvU9NLAWrVLPk3PZdUlzypgPMA+lwSuj/ijnKbd/ESOOeCJnMYf3Ka\n5XakKslkF+jhGP3A/YLQyskV3XGSTcaSvLHFXYIcsyOsoHe+mD8TNxK4gXl6PYyC\ndqrNoshPodkAxqr8ONuE2XUl4oXeiNBQUTL5Lm8W0noOGRars+XHUMPaPwtYUqqO\nk68QJkLCOsUt/VAl5OLImTGVIoF0APQUXFNSSA84+zvG7dZ5GxJd69/gMSKq6ywM\nAhiE4/3h3qQc1qB0WWk/3Z7aR6YAxPao0Gg440bjc/m/l7WVBSJWeKZGUiG/goc2\n9lGShCHrAgMBAAECggEAAkFHixs0Q5oJXkhsbXOVDUY3arJkjzQSnvOl6HBG+sxT\nffjRGlEYZxxzSlLgJl6fXYsEgQry+8lCx1WtM2BlvVgmv5d3cZvhlSx0ZO0aWsSG\n9Yu+mcnJcIzW3zguF3QRM86jcEPtoFmNAsuc1juSEbvAJR/dmD/Op6wtO3aSLAPY\nTTSoyV8qKSxSpdFVjAm6uNYXfQpNCeio8Yn6zqEXcU46GGAOE+B0bHEw9WsB8QzU\nNXithExwbpSwmOtxqaaGgTnXy2vXlgrPnDzLXa/XBddpNCCm8/PF7O1KXgjiiQAC\nDz0nfVSN5nQSWTRUHIr+WZooyE6jtwnn6SkawcBLEQKBgQDn3YydE/doGp70wVN7\nIRUHgKWiVwjkzXrjo/z2LFlmV+Xwyc8ZkoVOv09dDh3ufFVm3PksLIC8/Nc3WKMJ\nlAVNXP8Y3rIi75Gjs9BXEY53UQT+CuDtBNHpmygxkztwvkox7DLTom2QqxNkB3K3\n9qW8LHk8Lep9qkvoEVbWWWFHUQKBgQDQ51ItnMAQowiqvCTvWSH0ircaxhKENiWS\n1O9uLD5tjQSP7WPvAcrvxW3MdixHSLNnMSZ5reerhKbTpzDhdzO7TJ2wI+mQT0Vr\nWIGrqTSoc9GanAnm1ebqVRBOSq/4DdZbQlz2E5PcJMSdcrgwiHLpg/yemAtM6XEe\neztzE51+ewKBgQCvMPkD3og7QpIEQObAzBhFmPCNntF7f75wrgF+R7gs2hFFRFaU\n7d6Hx4lBuF7pSUyF8kTbGa0UHr7GdNSLcioncDLXKbzTJMyYMk8i2oMYqEDranDU\n5aVtquxNuP9aio0o91zYB4xdmMWH+RC260gCzF+2FsNsu/WqnR9Nyi70YQKBgDpk\nnpzvVuSPnemTo8Nfp9UiPSJ3wU9Bj2kmqjKinWSj6WWN1sRFPQOerR1c3u2iDbvH\niliy2rIf5z38WvZ7CnPNa7qDn1LeRapG2CAysOxxS2KrQT1MBzrzQhaQW/W7cHKb\n7z49pLQBdxAHtCKk0XIimad/GpGKIzuA+NIm5nwnAoGBALf45qIDhqELlHfuOG6X\nuH4FQgUwfzl7qgGx5upEWgKWpBSnQ3rR0ialzoWK93Be7K7tC2r9PBIo/PGmHNvR\nZYt6F7hWjrNibUct8KvV9czB3OHga4DV+dE6mkuoqxVmKxKYP1tcCNWTwi8KeluC\nBgMTU+1M+Vwdu187K2H8xr1l\n-----END PRIVATE KEY-----\n",
+  "client_email": "sa-smart@rntbci-digital-innovation-lab.iam.gserviceaccount.com",
+  "client_id": "117124155313590278426",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/sa-smart%40rntbci-digital-innovation-lab.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}
