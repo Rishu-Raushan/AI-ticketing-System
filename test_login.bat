@@ -11,7 +11,7 @@ timeout /t 5 /nobreak > nul
 
 REM Run a test login API call directly
 echo Testing login API...
-powershell -Command "Invoke-WebRequest -Method POST -Uri 'http://localhost:8000/auth/login' -ContentType 'application/x-www-form-urlencoded' -Body 'username=admin&password=admin123' -UseBasicParsing | Select-Object -ExpandProperty Content | ConvertFrom-Json | Format-List"
+powershell -Command "Invoke-WebRequest -Method POST -Uri 'http://localhost:8000/auth/login' -ContentType 'application/x-www-form-urlencoded' -Body 'username=ashish&password=Password123' -UseBasicParsing | Select-Object -ExpandProperty Content | ConvertFrom-Json | Format-List"
 
 echo.
 echo Testing complete. Check the output above for any errors.

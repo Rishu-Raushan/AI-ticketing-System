@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Body, Query
 from typing import List, Optional
+from bson import ObjectId
 from app.schemas.ticket import TicketCreate, TicketOut
 from app.core.database import db
 from app.services.ticket_service import (
@@ -137,6 +138,7 @@ def comment(
     ticket_id: str, comment: str = Body(...), current_user: dict = Depends(get_current_active_user)
 ):
     return add_comment(ticket_id, str(current_user["_id"]), comment)
+
 
 
 @router.get("/{ticket_id}/comments")
@@ -295,3 +297,34 @@ def assign_ticket_to_user(
         return {"message": f"Ticket assigned to {user['username']}"}
     
     raise HTTPException(status_code=500, detail="Failed to assign ticket")
+
+
+# Get single ticket by ID - This MUST come AFTER all specific routes to avoid conflicts
+@router.get("/{ticket_id}", response_model=TicketOut)
+def get_ticket(ticket_id: str, current_user: dict = Depends(get_current_active_user)):
+    """
+    Get a single ticket by ID. 
+    Users can only access their own tickets unless they are admin/moderator.
+    """
+    try:
+        # Try to find the ticket by ObjectId
+        ticket = db["tickets"].find_one({"_id": ObjectId(ticket_id)})
+        
+        if not ticket:
+            raise HTTPException(status_code=404, detail="Ticket not found")
+        
+        # Check permissions: users can only see their own tickets
+        if (not current_user.get("is_admin") and 
+            not current_user.get("is_moderator") and 
+            str(ticket["owner_id"]) != str(current_user["_id"])):
+            raise HTTPException(status_code=403, detail="Not authorized to view this ticket")
+        
+        # Convert ObjectId to string for JSON serialization
+        ticket["_id"] = str(ticket["_id"])
+        
+        return ticket
+        
+    except Exception as e:
+        if "not a valid ObjectId" in str(e):
+            raise HTTPException(status_code=400, detail="Invalid ticket ID format")
+        raise HTTPException(status_code=500, detail=f"Failed to fetch ticket: {str(e)}")
