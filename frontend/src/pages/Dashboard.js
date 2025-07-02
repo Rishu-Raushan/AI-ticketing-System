@@ -24,100 +24,316 @@ import {
   DialogTitle,
   Snackbar,
   Alert,
+  Grid,
+  Chip,
+  Badge,
+  Tabs,
+  Tab,
+  CardHeader,
+  Avatar,
 } from "@mui/material";
 import SendIcon from "@mui/icons-material/Send";
 import LogoutIcon from "@mui/icons-material/Logout";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
+import AssignmentIcon from "@mui/icons-material/Assignment";
+import PendingActionsIcon from "@mui/icons-material/PendingActions";
+import PersonIcon from "@mui/icons-material/Person";
+import SupervisorAccountIcon from "@mui/icons-material/SupervisorAccount";
+import CreateIcon from "@mui/icons-material/Create";
+import VisibilityIcon from "@mui/icons-material/Visibility";
+
+function TabPanel(props) {
+  const { children, value, index, ...other } = props;
+  return (
+    <div
+      role="tabpanel"
+      hidden={value !== index}
+      id={`dashboard-tabpanel-${index}`}
+      {...other}
+    >
+      {value === index && <Box sx={{ pt: 3 }}>{children}</Box>}
+    </div>
+  );
+}
 
 function Dashboard() {
   const { token, user, logout } = useAuth();
   const [tickets, setTickets] = useState([]);
+  const [assignedTickets, setAssignedTickets] = useState([]);
+  const [unassignedTickets, setUnassignedTickets] = useState([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [showSuccessAlert, setShowSuccessAlert] = useState(false);
+  const [tabValue, setTabValue] = useState(0);
 
-  // Fetch tickets on component mount and when token changes
+  // Role-based variables
+  const isModerator = user?.is_moderator || user?.is_admin;
+  const isAdmin = user?.is_admin;
+
+  // Debug logging for user state
+  useEffect(() => {
+    console.log('👤 Dashboard user state changed:');
+    console.log('   - user object:', user);
+    console.log('   - is_moderator:', user?.is_moderator);
+    console.log('   - is_admin:', user?.is_admin);
+    console.log('   - computed isModerator:', isModerator);
+    console.log('   - computed isAdmin:', isAdmin);
+  }, [user, isModerator, isAdmin]);
+
+  // Fetch tickets based on user role
   const fetchTickets = async () => {
     try {
+      console.log('🔍 fetchTickets called - user:', user);
+      console.log('🔍 isModerator:', isModerator, 'isAdmin:', isAdmin);
+      
       setLoading(true);
-      const res = await api.get("/tickets/search");
-      setTickets(res.data);
+      
+      // Try to fetch all tickets, but don't let this failure prevent fetching assigned tickets
+      try {
+        const res = await api.get("/tickets/");
+        setTickets(res.data);
+        console.log('📋 Total tickets fetched:', res.data.length);
+      } catch (searchErr) {
+        console.log("⚠️ Could not fetch tickets:", searchErr);
+        console.log("⚠️ Tickets error details:", searchErr.response?.data);
+        // Set empty array if search fails
+        setTickets([]);
+      }
+      
+      // If moderator, also fetch assigned and unassigned tickets
+      if (isModerator) {
+        console.log('👨‍💼 User is moderator, fetching assigned tickets...');
+        try {
+          const assignedRes = await api.get("/tickets/assigned");
+          setAssignedTickets(assignedRes.data);
+          console.log('✅ Assigned tickets fetched:', assignedRes.data.length);
+          console.log('📝 Assigned tickets:', assignedRes.data.map(t => t.title));
+        } catch (err) {
+          console.log("❌ Could not fetch assigned tickets:", err);
+          console.log("❌ Assigned tickets error details:", err.response?.data);
+        }
+        
+        try {
+          const unassignedRes = await api.get("/tickets/unassigned");
+          setUnassignedTickets(unassignedRes.data);
+          console.log('📋 Unassigned tickets fetched:', unassignedRes.data.length);
+        } catch (err) {
+          console.log("❌ Could not fetch unassigned tickets:", err);
+          console.log("❌ Unassigned tickets error details:", err.response?.data);
+        }
+      } else {
+        console.log('👤 User is not moderator, skipping assigned/unassigned tickets fetch');
+      }
+      
       setError("");
     } catch (err) {
       console.error("Error fetching tickets:", err);
-      setError("Failed to load tickets. Please try again later.");
+      setError("Failed to fetch tickets. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (token) {
+    console.log('🚀 useEffect triggered - token:', !!token, 'user:', user?.username, 'is_moderator:', user?.is_moderator);
+    if (token && user) {
       fetchTickets();
     }
-  }, [token]);
+  }, [token, user]);
 
-  // Handle ticket submission
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!title.trim() || !description.trim()) {
-      setError("Title and description are required");
+      setError("Please fill in both title and description");
       return;
     }
 
     try {
       setLoading(true);
-      setError("");
-      
-      // Use the AI-enhanced ticket creation endpoint
       await api.post("/tickets/ai-create", { title, description });
-      
-      // Clear form & show success message
       setTitle("");
       setDescription("");
-      setSuccessMessage("Ticket created successfully!");
+      setSuccessMessage("Ticket created successfully! AI analysis in progress...");
       setShowSuccessAlert(true);
-      
-      // Refresh tickets list
       fetchTickets();
     } catch (err) {
-      console.error("Error creating ticket:", err);
-      setError(err.response?.data?.detail || "Failed to create ticket. Please try again.");
+      setError("Failed to create ticket. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
+  const handleTabChange = (event, newValue) => {
+    setTabValue(newValue);
+  };
+
+  const getRoleInfo = () => {
+    if (isAdmin) {
+      return {
+        title: "Administrator",
+        color: "#f44336",
+        icon: <AdminPanelSettingsIcon />,
+        bgGradient: "linear-gradient(135deg, #f44336 0%, #d32f2f 100%)"
+      };
+    } else if (isModerator) {
+      return {
+        title: "Moderator",
+        color: "#ff9800",
+        icon: <SupervisorAccountIcon />,
+        bgGradient: "linear-gradient(135deg, #ff9800 0%, #f57c00 100%)"
+      };
+    } else {
+      return {
+        title: "User",
+        color: "#2196f3",
+        icon: <PersonIcon />,
+        bgGradient: "linear-gradient(135deg, #2196f3 0%, #1976d2 100%)"
+      };
+    }
+  };
+
+  const roleInfo = getRoleInfo();
+
+  const renderTicketCard = (ticket, showAssigneeInfo = false) => (
+    <Card 
+      key={ticket._id || ticket.id} 
+      sx={{ 
+        mb: 2, 
+        backgroundColor: '#272e3f',
+        '&:hover': {
+          boxShadow: '0 4px 20px rgba(0,0,0,0.25)',
+          transform: 'translateY(-2px)',
+        },
+        transition: 'all 0.3s ease',
+        borderRadius: 2,
+        cursor: 'pointer',
+        borderLeft: `4px solid ${roleInfo.color}`,
+      }}
+      component={Link}
+      to={`/ticket/${ticket._id || ticket.id}`}
+      style={{ textDecoration: 'none' }}
+    >
+      <CardContent sx={{ color: 'white' }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
+          <Typography variant="h6" gutterBottom fontWeight={600} sx={{ flex: 1 }}>
+            {ticket.title}
+          </Typography>
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            {ticket.priority && (
+              <Chip 
+                label={ticket.priority} 
+                size="small" 
+                color={
+                  ticket.priority === 'high' ? 'error' : 
+                  ticket.priority === 'medium' ? 'warning' : 'default'
+                }
+              />
+            )}
+            {ticket.status && (
+              <Chip 
+                label={ticket.status} 
+                size="small" 
+                variant="outlined"
+                sx={{ color: 'white', borderColor: 'white' }}
+              />
+            )}
+          </Box>
+        </Box>
+        <Typography variant="body2" color="text.secondary" sx={{ color: '#adb5bd', mb: 2 }}>
+          {ticket.description?.length > 100 
+            ? `${ticket.description.substring(0, 100)}...` 
+            : ticket.description}
+        </Typography>
+        {ticket.required_skills && ticket.required_skills.length > 0 && (
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
+            {ticket.required_skills.map((skill, index) => (
+              <Chip 
+                key={index}
+                label={skill}
+                size="small"
+                sx={{ 
+                  backgroundColor: 'rgba(33, 150, 243, 0.1)', 
+                  color: '#2196f3',
+                  fontSize: '0.75rem'
+                }}
+              />
+            ))}
+          </Box>
+        )}
+        {showAssigneeInfo && ticket.assigned_to_username && (
+          <Typography variant="caption" sx={{ color: '#adb5bd', fontStyle: 'italic' }}>
+            Assigned to: {ticket.assigned_to_username}
+          </Typography>
+        )}
+      </CardContent>
+    </Card>
+  );
+
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', bgcolor: 'background.default' }}>
-      {/* Header Bar */}
-      <AppBar position="static" sx={{ bgcolor: '#1a1f2c' }}>
+    <Box sx={{ 
+      minHeight: '100vh', 
+      backgroundColor: '#0a0e1a',
+      display: 'flex',
+      flexDirection: 'column'
+    }}>
+      {/* Enhanced Header */}
+      <AppBar position="static" sx={{ 
+        backgroundColor: '#1a1f2c',
+        background: roleInfo.bgGradient,
+        boxShadow: '0 4px 20px rgba(0,0,0,0.3)'
+      }}>
         <Toolbar>
-          <Typography variant="h5" component="div" sx={{ flexGrow: 1, fontWeight: 600 }}>
+          <Typography variant="h6" component="div" sx={{ flexGrow: 1, fontWeight: 'bold' }}>
             Ticket AI
           </Typography>
-          <Box sx={{ display: 'flex', alignItems: 'center' }}>
-            <Typography variant="subtitle1" sx={{ mr: 2 }}>
-              Hi, {user?.username || 'User'}
-            </Typography>
-            {user?.is_admin && (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            {/* Role Badge */}
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Avatar sx={{ 
+                bgcolor: 'rgba(255,255,255,0.2)', 
+                width: 32, 
+                height: 32 
+              }}>
+                {roleInfo.icon}
+              </Avatar>
+              <Box>
+                <Typography variant="subtitle2" sx={{ fontWeight: 'bold', lineHeight: 1 }}>
+                  {user?.username || 'User'}
+                </Typography>
+                <Typography variant="caption" sx={{ opacity: 0.9, lineHeight: 1 }}>
+                  {roleInfo.title}
+                </Typography>
+              </Box>
+            </Box>
+            
+            {/* Admin Panel Access */}
+            {isAdmin && (
               <IconButton 
                 color="inherit" 
                 component={Link} 
                 to="/admin"
-                sx={{ mr: 1 }}
+                sx={{ 
+                  mr: 1,
+                  backgroundColor: 'rgba(255,255,255,0.1)',
+                  '&:hover': { backgroundColor: 'rgba(255,255,255,0.2)' }
+                }}
                 title="Admin Dashboard"
               >
                 <AdminPanelSettingsIcon />
               </IconButton>
             )}
+            
             <Button 
               color="inherit" 
               onClick={logout} 
               endIcon={<LogoutIcon />}
+              sx={{ 
+                backgroundColor: 'rgba(255,255,255,0.1)',
+                '&:hover': { backgroundColor: 'rgba(255,255,255,0.2)' }
+              }}
             >
               Logout
             </Button>
@@ -127,6 +343,63 @@ function Dashboard() {
 
       {/* Main Content */}
       <Container maxWidth="lg" sx={{ mt: 4, mb: 4, flexGrow: 1 }}>
+        {/* Stats Cards for Moderators */}
+        {isModerator && (
+          <Grid container spacing={3} sx={{ mb: 4 }}>
+            <Grid item xs={12} md={4}>
+              <Card sx={{ backgroundColor: '#1a1f2c', color: 'white' }}>
+                <CardContent>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Box>
+                      <Typography color="text.secondary" gutterBottom>
+                        Total Tickets
+                      </Typography>
+                      <Typography variant="h4" component="div">
+                        {tickets.length}
+                      </Typography>
+                    </Box>
+                    <VisibilityIcon sx={{ fontSize: 40, color: '#2196f3' }} />
+                  </Box>
+                </CardContent>
+              </Card>
+            </Grid>
+            <Grid item xs={12} md={4}>
+              <Card sx={{ backgroundColor: '#1a1f2c', color: 'white' }}>
+                <CardContent>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Box>
+                      <Typography color="text.secondary" gutterBottom>
+                        Assigned to Me
+                      </Typography>
+                      <Typography variant="h4" component="div">
+                        {assignedTickets.length}
+                      </Typography>
+                    </Box>
+                    <AssignmentIcon sx={{ fontSize: 40, color: '#ff9800' }} />
+                  </Box>
+                </CardContent>
+              </Card>
+            </Grid>
+            <Grid item xs={12} md={4}>
+              <Card sx={{ backgroundColor: '#1a1f2c', color: 'white' }}>
+                <CardContent>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Box>
+                      <Typography color="text.secondary" gutterBottom>
+                        Unassigned
+                      </Typography>
+                      <Typography variant="h4" component="div">
+                        {unassignedTickets.length}
+                      </Typography>
+                    </Box>
+                    <PendingActionsIcon sx={{ fontSize: 40, color: '#f44336' }} />
+                  </Box>
+                </CardContent>
+              </Card>
+            </Grid>
+          </Grid>
+        )}
+
         {/* Create Ticket Section */}
         <Paper 
           elevation={3} 
@@ -135,12 +408,16 @@ function Dashboard() {
             mb: 4, 
             borderRadius: 2,
             backgroundColor: '#1a1f2c',
-            color: 'white'
+            color: 'white',
+            border: `2px solid ${roleInfo.color}`,
           }}
         >
-          <Typography variant="h4" gutterBottom fontWeight={500} sx={{ mb: 3 }}>
-            Create Ticket
-          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
+            <CreateIcon sx={{ color: roleInfo.color }} />
+            <Typography variant="h4" gutterBottom fontWeight={500}>
+              Create New Ticket
+            </Typography>
+          </Box>
           
           <form onSubmit={handleSubmit}>
             <TextField
@@ -150,15 +427,20 @@ function Dashboard() {
               variant="outlined"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              required
-              InputProps={{
-                sx: { borderRadius: 1 }
+              sx={{
+                '& .MuiOutlinedInput-root': {
+                  backgroundColor: '#272e3f',
+                  color: 'white',
+                  '& fieldset': { borderColor: '#3f4a5a' },
+                  '&:hover fieldset': { borderColor: roleInfo.color },
+                  '&.Mui-focused fieldset': { borderColor: roleInfo.color },
+                },
+                '& .MuiInputLabel-root': { color: '#adb5bd' },
+                '& .MuiInputLabel-root.Mui-focused': { color: roleInfo.color },
               }}
-              sx={{ mb: 2, backgroundColor: 'rgba(255,255,255,0.05)' }}
             />
-            
             <TextField
-              label="Ticket Description"
+              label="Description"
               fullWidth
               multiline
               rows={4}
@@ -166,33 +448,38 @@ function Dashboard() {
               variant="outlined"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              required
-              InputProps={{
-                sx: { borderRadius: 1 }
+              sx={{
+                '& .MuiOutlinedInput-root': {
+                  backgroundColor: '#272e3f',
+                  color: 'white',
+                  '& fieldset': { borderColor: '#3f4a5a' },
+                  '&:hover fieldset': { borderColor: roleInfo.color },
+                  '&.Mui-focused fieldset': { borderColor: roleInfo.color },
+                },
+                '& .MuiInputLabel-root': { color: '#adb5bd' },
+                '& .MuiInputLabel-root.Mui-focused': { color: roleInfo.color },
               }}
-              sx={{ mb: 3, backgroundColor: 'rgba(255,255,255,0.05)' }}
             />
-            
             <Button
               type="submit"
               variant="contained"
-              color="primary"
-              size="large"
               disabled={loading}
+              endIcon={loading ? <CircularProgress size={20} /> : <SendIcon />}
               sx={{ 
-                borderRadius: 1,
-                bgcolor: '#6366F1',
-                '&:hover': {
-                  bgcolor: '#4F46E5',
+                mt: 2,
+                backgroundColor: roleInfo.color,
+                '&:hover': { 
+                  backgroundColor: roleInfo.color,
+                  filter: 'brightness(0.9)'
                 }
               }}
             >
-              {loading ? <CircularProgress size={24} color="inherit" /> : 'Submit Ticket'}
+              {loading ? "Creating..." : "Create Ticket with AI"}
             </Button>
           </form>
         </Paper>
 
-        {/* Tickets List Section */}
+        {/* Tickets Section */}
         <Paper 
           elevation={3} 
           sx={{ 
@@ -202,50 +489,99 @@ function Dashboard() {
             color: 'white'
           }}
         >
-          <Typography variant="h4" gutterBottom fontWeight={500} sx={{ mb: 3 }}>
-            All Tickets
-          </Typography>
-          
-          {loading && <CircularProgress sx={{ display: 'block', mx: 'auto', my: 3 }} />}
-          
-          {error && (
-            <Alert severity="error" sx={{ mb: 3 }}>
-              {error}
-            </Alert>
-          )}
-          
-          {tickets.length === 0 && !loading ? (
-            <Typography variant="body1" sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
-              No tickets found. Create your first ticket above!
-            </Typography>
-          ) : (
-            tickets.map((ticket) => (
-              <Card 
-                key={ticket._id || ticket.id} 
-                sx={{ 
-                  mb: 2, 
-                  backgroundColor: '#272e3f',
-                  '&:hover': {
-                    boxShadow: '0 4px 20px rgba(0,0,0,0.25)',
-                  },
-                  transition: 'all 0.3s ease',
-                  borderRadius: 2,
-                  cursor: 'pointer'
+          {isModerator ? (
+            <>
+              {/* Tabs for Moderators */}
+              <Tabs 
+                value={tabValue} 
+                onChange={handleTabChange}
+                sx={{
+                  '& .MuiTab-root': { color: '#adb5bd' },
+                  '& .MuiTab-root.Mui-selected': { color: roleInfo.color },
+                  '& .MuiTabs-indicator': { backgroundColor: roleInfo.color },
+                  mb: 3
                 }}
-                component={Link}
-                to={`/ticket/${ticket._id || ticket.id}`}
-                style={{ textDecoration: 'none' }}
               >
-                <CardContent sx={{ color: 'white' }}>
-                  <Typography variant="h6" gutterBottom fontWeight={600}>
-                    {ticket.title}
+                <Tab 
+                  label={`All Tickets (${tickets.length})`} 
+                  icon={<VisibilityIcon />}
+                  iconPosition="start"
+                />
+                <Tab 
+                  label={`My Assigned (${assignedTickets.length})`} 
+                  icon={<AssignmentIcon />}
+                  iconPosition="start"
+                />
+                <Tab 
+                  label={`Unassigned (${unassignedTickets.length})`} 
+                  icon={<PendingActionsIcon />}
+                  iconPosition="start"
+                />
+              </Tabs>
+
+              <TabPanel value={tabValue} index={0}>
+                <Typography variant="h5" gutterBottom fontWeight={500}>
+                  All Tickets
+                </Typography>
+                {loading && <CircularProgress sx={{ display: 'block', mx: 'auto', my: 3 }} />}
+                {tickets.length === 0 && !loading ? (
+                  <Typography variant="body1" sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                    No tickets found.
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ color: '#adb5bd' }}>
-                    {ticket.description}
+                ) : (
+                  tickets.map((ticket) => renderTicketCard(ticket, true))
+                )}
+              </TabPanel>
+
+              <TabPanel value={tabValue} index={1}>
+                <Typography variant="h5" gutterBottom fontWeight={500}>
+                  My Assigned Tickets
+                </Typography>
+                {assignedTickets.length === 0 ? (
+                  <Typography variant="body1" sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                    No tickets assigned to you yet.
                   </Typography>
-                </CardContent>
-              </Card>
-            ))
+                ) : (
+                  assignedTickets.map((ticket) => renderTicketCard(ticket))
+                )}
+              </TabPanel>
+
+              <TabPanel value={tabValue} index={2}>
+                <Typography variant="h5" gutterBottom fontWeight={500}>
+                  Unassigned Tickets
+                </Typography>
+                {unassignedTickets.length === 0 ? (
+                  <Typography variant="body1" sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                    All tickets are assigned!
+                  </Typography>
+                ) : (
+                  unassignedTickets.map((ticket) => renderTicketCard(ticket))
+                )}
+              </TabPanel>
+            </>
+          ) : (
+            <>
+              {/* Simple view for regular users */}
+              <Typography variant="h4" gutterBottom fontWeight={500} sx={{ mb: 3 }}>
+                My Tickets ({tickets.length})
+              </Typography>
+              
+              {loading && <CircularProgress sx={{ display: 'block', mx: 'auto', my: 3 }} />}
+              
+              {error && (
+                <Alert severity="error" sx={{ mb: 3 }}>
+                  {error}
+                </Alert>
+              )}
+              
+              {tickets.length === 0 && !loading ? (
+                <Typography variant="body1" sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                  No tickets found. Create your first ticket above!
+                </Typography>
+              ) : (
+                tickets.map((ticket) => renderTicketCard(ticket))
+              )}
+            </>
           )}
         </Paper>
       </Container>

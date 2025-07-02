@@ -119,6 +119,66 @@ async def update(
     raise HTTPException(status_code=404, detail="Ticket not found or no changes provided")
 
 
+@router.get("/{ticket_id}")
+async def get_ticket_detail(
+    ticket_id: str, 
+    current_user: dict = Depends(get_current_active_user)
+):
+    """Get detailed information about a specific ticket"""
+    from bson import ObjectId
+    
+    try:
+        # Find the ticket
+        ticket = db["tickets"].find_one({"_id": ObjectId(ticket_id)})
+        
+        if not ticket:
+            raise HTTPException(status_code=404, detail="Ticket not found")
+        
+        # Check permissions - users can only see their own tickets unless they're moderators/admins
+        is_moderator_or_admin = current_user.get("is_moderator") or current_user.get("is_admin")
+        is_owner = ticket.get("owner_id") == str(current_user["_id"])
+        is_assigned = ticket.get("assigned_to_id") == str(current_user["_id"])
+        
+        if not (is_moderator_or_admin or is_owner or is_assigned):
+            raise HTTPException(status_code=403, detail="You don't have permission to view this ticket")
+        
+        # Convert ObjectId to string for JSON serialization
+        ticket["_id"] = str(ticket["_id"])
+        
+        # Add owner info for moderators/admins
+        if is_moderator_or_admin:
+            try:
+                owner = db["users"].find_one({"_id": ObjectId(ticket["owner_id"])})
+                if owner:
+                    ticket["owner_info"] = {
+                        "username": owner.get("username", "Unknown"),
+                        "email": owner.get("email", "Unknown")
+                    }
+            except Exception:
+                pass
+        
+        # Add assigned user info if available
+        if ticket.get("assigned_to_id"):
+            try:
+                assigned_user = db["users"].find_one({"_id": ObjectId(ticket["assigned_to_id"])})
+                if assigned_user:
+                    ticket["assigned_to"] = {
+                        "username": assigned_user.get("username", "Unknown"),
+                        "email": assigned_user.get("email", "Unknown")
+                    }
+            except Exception:
+                pass
+        
+        return ticket
+        
+    except Exception as e:
+        # Handle invalid ObjectId format
+        if "ObjectId" in str(e):
+            raise HTTPException(status_code=400, detail="Invalid ticket ID format")
+        print(f"Error fetching ticket {ticket_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to fetch ticket details")
+
+
 @router.post("/{ticket_id}/close")
 async def close(ticket_id: str, current_user: dict = Depends(get_current_admin_user)):
     if close_ticket(ticket_id):
@@ -133,11 +193,123 @@ async def close(ticket_id: str, current_user: dict = Depends(get_current_admin_u
     raise HTTPException(status_code=404, detail="Ticket not found")
 
 
+@router.patch("/{ticket_id}/status")
+async def update_ticket_status(
+    ticket_id: str, 
+    status: str = Body(..., embed=True),
+    current_user: dict = Depends(get_current_active_user)
+):
+    """
+    Update ticket status. Moderators and admins can update any ticket status.
+    Regular users can only update their own tickets.
+    """
+    from app.models.ticket import TicketStatus
+    from bson import ObjectId
+    from datetime import datetime
+    
+    # Validate status
+    valid_statuses = [s.value for s in TicketStatus]
+    if status not in valid_statuses:
+        raise HTTPException(status_code=400, detail=f"Invalid status. Must be one of: {valid_statuses}")
+    
+    # Check permissions
+    is_moderator_or_admin = current_user.get("is_moderator") or current_user.get("is_admin")
+    
+    if not is_moderator_or_admin:
+        # Regular users can only update their own tickets
+        ticket = db["tickets"].find_one({"_id": ObjectId(ticket_id)})
+        if not ticket:
+            raise HTTPException(status_code=404, detail="Ticket not found")
+        if ticket.get("owner_id") != str(current_user["_id"]):
+            raise HTTPException(status_code=403, detail="You can only update your own tickets")
+    
+    # Update the status
+    result = db["tickets"].update_one(
+        {"_id": ObjectId(ticket_id)},
+        {"$set": {"status": status, "updated_at": datetime.utcnow()}}
+    )
+    
+    if result.modified_count > 0:
+        # Notify owner if moderator/admin updated the ticket
+        if is_moderator_or_admin:
+            ticket = db["tickets"].find_one({"_id": ObjectId(ticket_id)})
+            if ticket and ticket.get("owner_id") and ticket.get("owner_id") != str(current_user["_id"]):
+                await notify_user(
+                    ticket["owner_id"], 
+                    f"Your ticket {ticket_id} status was updated to: {status}"
+                )
+        
+        return {"msg": f"Ticket status updated to {status}"}
+    
+    raise HTTPException(status_code=404, detail="Ticket not found")
+
+
+@router.post("/{ticket_id}/update-status")
+async def update_ticket_status_post(
+    ticket_id: str, 
+    data: dict = Body(...),
+    current_user: dict = Depends(get_current_active_user)
+):
+    """
+    Update ticket status via POST. Moderators and admins can update any ticket status.
+    """
+    from app.models.ticket import TicketStatus
+    from bson import ObjectId
+    from datetime import datetime
+    
+    status = data.get("status")
+    if not status:
+        raise HTTPException(status_code=400, detail="Status is required")
+    
+    # Validate status
+    valid_statuses = [s.value for s in TicketStatus]
+    if status not in valid_statuses:
+        raise HTTPException(status_code=400, detail=f"Invalid status. Must be one of: {valid_statuses}")
+    
+    # Check permissions
+    is_moderator_or_admin = current_user.get("is_moderator") or current_user.get("is_admin")
+    
+    if not is_moderator_or_admin:
+        # Regular users can only update their own tickets
+        ticket = db["tickets"].find_one({"_id": ObjectId(ticket_id)})
+        if not ticket:
+            raise HTTPException(status_code=404, detail="Ticket not found")
+        if ticket.get("owner_id") != str(current_user["_id"]):
+            raise HTTPException(status_code=403, detail="You can only update your own tickets")
+    
+    # Update the status
+    result = db["tickets"].update_one(
+        {"_id": ObjectId(ticket_id)},
+        {"$set": {"status": status, "updated_at": datetime.utcnow()}}
+    )
+    
+    if result.modified_count > 0:
+        # Notify owner if moderator/admin updated the ticket
+        if is_moderator_or_admin:
+            ticket = db["tickets"].find_one({"_id": ObjectId(ticket_id)})
+            if ticket and ticket.get("owner_id") and ticket.get("owner_id") != str(current_user["_id"]):
+                await notify_user(
+                    ticket["owner_id"], 
+                    f"Your ticket {ticket_id} status was updated to: {status}"
+                )
+        
+        return {"msg": f"Ticket status updated to {status}", "new_status": status}
+    
+    raise HTTPException(status_code=404, detail="Ticket not found")
+
+
 @router.post("/{ticket_id}/comment")
 def comment(
     ticket_id: str, comment: str = Body(...), current_user: dict = Depends(get_current_active_user)
 ):
-    return add_comment(ticket_id, str(current_user["_id"]), comment)
+    comment_doc = add_comment(ticket_id, str(current_user["_id"]), comment)
+    # Convert ObjectId fields to strings for JSON serialization
+    if comment_doc:
+        if "_id" in comment_doc:
+            comment_doc["_id"] = str(comment_doc["_id"])
+        if "ticket_id" in comment_doc:
+            comment_doc["ticket_id"] = str(comment_doc["ticket_id"])
+    return comment_doc
 
 
 
@@ -299,32 +471,7 @@ def assign_ticket_to_user(
     raise HTTPException(status_code=500, detail="Failed to assign ticket")
 
 
-# Get single ticket by ID - This MUST come AFTER all specific routes to avoid conflicts
-@router.get("/{ticket_id}", response_model=TicketOut)
-def get_ticket(ticket_id: str, current_user: dict = Depends(get_current_active_user)):
-    """
-    Get a single ticket by ID. 
-    Users can only access their own tickets unless they are admin/moderator.
-    """
-    try:
-        # Try to find the ticket by ObjectId
-        ticket = db["tickets"].find_one({"_id": ObjectId(ticket_id)})
-        
-        if not ticket:
-            raise HTTPException(status_code=404, detail="Ticket not found")
-        
-        # Check permissions: users can only see their own tickets
-        if (not current_user.get("is_admin") and 
-            not current_user.get("is_moderator") and 
-            str(ticket["owner_id"]) != str(current_user["_id"])):
-            raise HTTPException(status_code=403, detail="Not authorized to view this ticket")
-        
-        # Convert ObjectId to string for JSON serialization
-        ticket["_id"] = str(ticket["_id"])
-        
-        return ticket
-        
-    except Exception as e:
-        if "not a valid ObjectId" in str(e):
-            raise HTTPException(status_code=400, detail="Invalid ticket ID format")
-        raise HTTPException(status_code=500, detail=f"Failed to fetch ticket: {str(e)}")
+@router.get("/{ticket_id}/test-status")
+async def test_status_endpoint(ticket_id: str):
+    """Test endpoint to verify routing works"""
+    return {"message": f"Status endpoint works for ticket {ticket_id}", "ticket_id": ticket_id}

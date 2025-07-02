@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { 
   Box, 
   Card, 
@@ -47,6 +48,9 @@ const ModeratorManagement = () => {
   });
   const [unassignedTickets, setUnassignedTickets] = useState([]);
   const [selectedTicket, setSelectedTicket] = useState(null);
+  const [moderatorTicketsDialog, setModeratorTicketsDialog] = useState(false);
+  const [selectedModeratorTickets, setSelectedModeratorTickets] = useState([]);
+  const [selectedModeratorName, setSelectedModeratorName] = useState('');
 
   useEffect(() => {
     fetchModerators();
@@ -185,6 +189,44 @@ const ModeratorManagement = () => {
     }
   };
 
+  const handleViewModeratorTickets = async (moderator) => {
+    try {
+      setSelectedModeratorName(moderator.username);
+      console.log(`🔍 Fetching tickets for moderator: ${moderator.username} (ID: ${moderator._id})`);
+      
+      // Use admin/all endpoint to get all tickets, then filter by assigned moderator
+      const res = await api.get('/tickets/admin/all');
+      console.log(`📋 Total tickets from admin/all: ${res.data.length}`);
+      
+      // Filter tickets assigned to this specific moderator
+      const assignedTickets = res.data.filter(ticket => {
+        const isAssigned = ticket.assigned_to_id === moderator._id;
+        if (isAssigned) {
+          console.log(`✅ Found assigned ticket: ${ticket.title} → ${moderator.username}`);
+        }
+        return isAssigned;
+      });
+      
+      console.log(`🎯 Filtered tickets for ${moderator.username}: ${assignedTickets.length}`);
+      setSelectedModeratorTickets(assignedTickets);
+      setModeratorTicketsDialog(true);
+      
+    } catch (err) {
+      console.error('❌ Error fetching moderator tickets:', err);
+      console.error('❌ Error details:', err.response?.data);
+      
+      // Set empty array and still show dialog with error message
+      setSelectedModeratorTickets([]);
+      setModeratorTicketsDialog(true);
+    }
+  };
+
+  const handleCloseModeratorTicketsDialog = () => {
+    setModeratorTicketsDialog(false);
+    setSelectedModeratorTickets([]);
+    setSelectedModeratorName('');
+  };
+
   const findBestModerators = (ticket) => {
     // Calculate skill match scores
     const ticketSkills = ticket.required_skills || [];
@@ -308,6 +350,7 @@ const ModeratorManagement = () => {
                           size="small" 
                           startIcon={<AssignmentIcon />}
                           sx={{ ml: 2 }}
+                          onClick={() => handleViewModeratorTickets(mod)}
                         >
                           View
                         </Button>
@@ -516,6 +559,118 @@ const ModeratorManagement = () => {
         </DialogContent>
         <DialogActions>
           <Button onClick={handleCloseAssignmentDialog}>Cancel</Button>
+        </DialogActions>
+      </Dialog>
+      
+      {/* Moderator Tickets Dialog */}
+      <Dialog 
+        open={moderatorTicketsDialog} 
+        onClose={handleCloseModeratorTicketsDialog} 
+        maxWidth="md" 
+        fullWidth
+      >
+        <DialogTitle>
+          Tickets Assigned to {selectedModeratorName}
+        </DialogTitle>
+        <DialogContent>
+          <Box sx={{ mt: 2 }}>
+            {selectedModeratorTickets.length === 0 ? (
+              <Typography variant="body1" sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                No tickets are currently assigned to this moderator.
+              </Typography>
+            ) : (
+              <List>
+                {selectedModeratorTickets.map((ticket) => (
+                  <Paper 
+                    key={ticket._id} 
+                    elevation={1}
+                    sx={{ 
+                      mb: 2, 
+                      p: 2,
+                      bgcolor: mode === 'dark' ? 'rgba(66,66,100,0.4)' : 'rgba(248,249,250,1)',
+                      borderRadius: 2
+                    }}
+                  >
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
+                      <Typography variant="h6" sx={{ flex: 1 }}>
+                        {ticket.title}
+                      </Typography>
+                      <Box sx={{ display: 'flex', gap: 1 }}>
+                        {ticket.priority && (
+                          <Chip 
+                            size="small" 
+                            label={ticket.priority} 
+                            color={
+                              ticket.priority === 'critical' ? 'error' :
+                              ticket.priority === 'high' ? 'warning' :
+                              ticket.priority === 'medium' ? 'info' : 'success'
+                            }
+                          />
+                        )}
+                        {ticket.status && (
+                          <Chip 
+                            size="small" 
+                            label={ticket.status} 
+                            variant="outlined"
+                          />
+                        )}
+                      </Box>
+                    </Box>
+                    
+                    <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
+                      {ticket.description?.length > 150 
+                        ? `${ticket.description.substring(0, 150)}...` 
+                        : ticket.description}
+                    </Typography>
+                    
+                    {ticket.required_skills && ticket.required_skills.length > 0 && (
+                      <Box sx={{ mb: 2 }}>
+                        <Typography variant="subtitle2" color="textSecondary" sx={{ mb: 1 }}>
+                          Required Skills:
+                        </Typography>
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                          {ticket.required_skills.map((skill, index) => (
+                            <Chip 
+                              key={index}
+                              label={skill}
+                              size="small"
+                              variant="outlined"
+                              color="primary"
+                            />
+                          ))}
+                        </Box>
+                      </Box>
+                    )}
+                    
+                    {ticket.ai_notes && (
+                      <Box sx={{ mt: 2, p: 2, bgcolor: mode === 'dark' ? 'rgba(0,0,0,0.2)' : 'rgba(0,0,0,0.05)', borderRadius: 1 }}>
+                        <Typography variant="subtitle2" color="textSecondary" sx={{ mb: 1 }}>
+                          AI Analysis:
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontStyle: 'italic' }}>
+                          {ticket.ai_notes}
+                        </Typography>
+                      </Box>
+                    )}
+                    
+                    <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
+                      <Button
+                        variant="contained"
+                        size="small"
+                        component={Link}
+                        to={`/ticket/${ticket._id}`}
+                      >
+                        View Ticket
+                      </Button>
+                    </Box>
+                  </Paper>
+                ))}
+              </List>
+            )}
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleCloseModeratorTicketsDialog}>Close</Button>
         </DialogActions>
       </Dialog>
     </Box>

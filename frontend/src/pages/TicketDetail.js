@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import api from "../api";
+import api, { updateTicketStatus } from "../api";
 import { useAuth } from "../auth";
 import {
   Box,
@@ -24,6 +24,15 @@ import {
   IconButton,
   Avatar,
   Stack,
+  Select,
+  MenuItem,
+  FormControl,
+  InputLabel,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Snackbar,
 } from "@mui/material";
 import {
   ArrowBack,
@@ -35,13 +44,16 @@ import {
   AttachFile,
   Send,
   Download,
+  Email,
+  AccountCircle,
+  Edit,
 } from "@mui/icons-material";
 import ReactMarkdown from "react-markdown";
 
 function TicketDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const [ticket, setTicket] = useState(null);
   const [loading, setLoading] = useState(true);
   const [comments, setComments] = useState([]);
@@ -49,6 +61,11 @@ function TicketDetail() {
   const [error, setError] = useState("");
   const [attachments, setAttachments] = useState([]);
   const [file, setFile] = useState(null);
+  const [statusDialogOpen, setStatusDialogOpen] = useState(false);
+  const [newStatus, setNewStatus] = useState("");
+  const [statusUpdateLoading, setStatusUpdateLoading] = useState(false);
+  const [snackbarOpen, setSnackbarOpen] = useState(false);
+  const [snackbarMessage, setSnackbarMessage] = useState("");
 
   const fetchTicket = async () => {
     try {
@@ -96,14 +113,32 @@ function TicketDetail() {
   const handleComment = async (e) => {
     e.preventDefault();
     setError("");
+    
+    if (!comment.trim()) {
+      setError("Comment cannot be empty");
+      return;
+    }
+    
     try {
-      await api.post(`/tickets/${id}/comment`, comment);
+      console.log("Adding comment:", comment);
+      // Send comment as raw string content (not JSON-wrapped)
+      await api.post(`/tickets/${id}/comment`, comment, {
+        headers: {
+          'Content-Type': 'application/json',
+        }
+      });
+      
+      console.log("Comment added successfully");
       setComment("");
+      
+      // Refresh comments
       const res = await api.get(`/tickets/${id}/comments`);
       setComments(res.data);
     } catch (err) {
       console.error("Error adding comment:", err);
-      setError(`Failed to add comment: ${err.response?.data?.detail || err.message}`);
+      console.error("Response data:", err.response?.data);
+      console.error("Response status:", err.response?.status);
+      setError(`Failed to add comment: ${err.response?.data?.detail || err.message || 'Network Error'}`);
     }
   };
 
@@ -123,6 +158,32 @@ function TicketDetail() {
       console.error("Error uploading file:", err);
       setError("Failed to upload file");
     }
+  };
+
+  const handleStatusUpdate = async () => {
+    setStatusUpdateLoading(true);
+    setError("");
+    
+    try {
+      console.log("Updating status to:", newStatus);
+      await updateTicketStatus(id, newStatus);
+      setSnackbarMessage("Status updated successfully");
+      setSnackbarOpen(true);
+      
+      // Refresh ticket details
+      await fetchTicket();
+    } catch (err) {
+      console.error("Error updating status:", err);
+      setError(`Failed to update status: ${err.response?.data?.detail || err.message}`);
+    } finally {
+      setStatusUpdateLoading(false);
+      setStatusDialogOpen(false);
+    }
+  };
+
+  const openStatusDialog = () => {
+    setNewStatus(ticket?.status || 'open');
+    setStatusDialogOpen(true);
   };
 
   const getPriorityColor = (priority) => {
@@ -196,7 +257,7 @@ function TicketDetail() {
               </Typography>
 
               {/* Status and Priority Chips */}
-              <Stack direction="row" spacing={2} sx={{ mb: 3 }}>
+              <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 3 }}>
                 {ticket.status && (
                   <Chip
                     label={`Status: ${ticket.status}`}
@@ -213,15 +274,81 @@ function TicketDetail() {
                     icon={<PriorityHigh />}
                   />
                 )}
+                {/* Status Update Button for Moderators/Admins */}
+                {(user?.is_moderator || user?.is_admin) && (
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<Edit />}
+                    onClick={openStatusDialog}
+                    sx={{ ml: 2 }}
+                  >
+                    Update Status
+                  </Button>
+                )}
               </Stack>
 
               {/* Ticket Description */}
               <Typography variant="h6" gutterBottom sx={{ mt: 3, mb: 2 }}>
                 Description
               </Typography>
-              <Typography variant="body1" paragraph sx={{ bgcolor: 'grey.50', p: 2, borderRadius: 1 }}>
+              <Typography 
+                variant="body1" 
+                paragraph 
+                sx={{ 
+                  bgcolor: 'rgba(255, 255, 255, 0.05)', 
+                  color: 'text.primary',
+                  p: 2, 
+                  borderRadius: 1,
+                  border: '1px solid rgba(255, 255, 255, 0.1)'
+                }}
+              >
                 {ticket.description}
               </Typography>
+
+              {/* User Information - For Moderators/Admins Only */}
+              {(user?.is_moderator || user?.is_admin) && ticket.owner_info && (
+                <Box sx={{ mt: 3 }}>
+                  <Typography variant="h6" gutterBottom sx={{ fontWeight: 'bold', display: 'flex', alignItems: 'center' }}>
+                    <AccountCircle sx={{ mr: 1 }} />
+                    Ticket Requester Information
+                  </Typography>
+                  <Paper 
+                    elevation={2} 
+                    sx={{ 
+                      p: 3, 
+                      bgcolor: 'rgba(33, 150, 243, 0.1)',
+                      border: '1px solid rgba(33, 150, 243, 0.3)',
+                      borderRadius: 2,
+                    }}
+                  >
+                    <Grid container spacing={2}>
+                      <Grid item xs={12} md={6}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+                          <Person sx={{ mr: 1, color: 'primary.main' }} />
+                          <Typography variant="body2" color="text.secondary">
+                            Username:
+                          </Typography>
+                        </Box>
+                        <Typography variant="body1" sx={{ fontWeight: 'medium', ml: 4 }}>
+                          {ticket.owner_info.username}
+                        </Typography>
+                      </Grid>
+                      <Grid item xs={12} md={6}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+                          <Email sx={{ mr: 1, color: 'primary.main' }} />
+                          <Typography variant="body2" color="text.secondary">
+                            Email:
+                          </Typography>
+                        </Box>
+                        <Typography variant="body1" sx={{ fontWeight: 'medium', ml: 4 }}>
+                          {ticket.owner_info.email}
+                        </Typography>
+                      </Grid>
+                    </Grid>
+                  </Paper>
+                </Box>
+              )}
 
               {/* AI-Generated Helpful Notes - Matching Reference Repository Style */}
               {ticket.ai_notes && (
@@ -288,54 +415,360 @@ function TicketDetail() {
                 Comments ({comments.length})
               </Typography>
               
-              {comments.length > 0 ? (
+              {/* Expert Solutions Section - Show moderator/admin solutions first */}
+              {comments.some(c => c.user_info?.is_moderator || c.user_info?.is_admin) && (
+                <Box sx={{ mb: 4 }}>
+                  <Typography variant="h6" gutterBottom sx={{ 
+                    color: 'primary.main', 
+                    fontWeight: 'bold',
+                    display: 'flex',
+                    alignItems: 'center',
+                    mb: 3,
+                    fontSize: '1.3rem'
+                  }}>
+                    🎯 Expert Solutions
+                    <Chip 
+                      label={comments.filter(c => c.user_info?.is_moderator || c.user_info?.is_admin).length}
+                      size="small"
+                      color="primary"
+                      sx={{ ml: 2, fontWeight: 'bold' }}
+                    />
+                  </Typography>
+                  
+                  {comments
+                    .filter(c => c.user_info?.is_moderator || c.user_info?.is_admin)
+                    .map((c) => (
+                      <Paper 
+                        key={c._id} 
+                        elevation={4}
+                        sx={{ 
+                          p: 3,
+                          mb: 3,
+                          bgcolor: 'rgba(76, 175, 80, 0.15)',
+                          border: '2px solid rgba(76, 175, 80, 0.4)',
+                          borderRadius: 3,
+                          position: 'relative',
+                          '&:hover': {
+                            boxShadow: 6,
+                            transform: 'translateY(-2px)',
+                            transition: 'all 0.3s ease'
+                          }
+                        }}
+                      >
+                        {/* Expert Badge */}
+                        <Box sx={{ 
+                          position: 'absolute',
+                          top: -10,
+                          left: 20,
+                          bgcolor: c.user_info?.is_admin ? 'error.main' : 'success.main',
+                          color: 'white',
+                          px: 2.5,
+                          py: 0.8,
+                          borderRadius: 2,
+                          fontSize: '0.8rem',
+                          fontWeight: 'bold',
+                          boxShadow: 2,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 0.5
+                        }}>
+                          {c.user_info?.is_admin ? '🛡️ ADMIN' : '⭐ EXPERT'}
+                        </Box>
+                        
+                        {/* Solution Content */}
+                        <Box sx={{ mt: 2 }}>
+                          <Typography 
+                            variant="body1" 
+                            sx={{ 
+                              lineHeight: 1.7,
+                              mb: 3,
+                              whiteSpace: 'pre-wrap',
+                              fontWeight: 'medium',
+                              fontSize: '1.05rem',
+                              color: 'text.primary'
+                            }}
+                          >
+                            {c.comment}
+                          </Typography>
+                          
+                          {/* Expert Info Footer */}
+                          <Box sx={{ 
+                            display: 'flex', 
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            pt: 2.5,
+                            borderTop: '1px solid rgba(76, 175, 80, 0.3)',
+                            bgcolor: 'rgba(0, 0, 0, 0.1)',
+                            borderRadius: 1,
+                            p: 2,
+                            mx: -1
+                          }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                              <Avatar sx={{ 
+                                mr: 2, 
+                                bgcolor: c.user_info?.is_admin ? 'error.main' : 'success.main',
+                                width: 40,
+                                height: 40,
+                                fontSize: '1.1rem',
+                                fontWeight: 'bold'
+                              }}>
+                                {c.user_info?.username?.charAt(0).toUpperCase() || 'E'}
+                              </Avatar>
+                              <Box>
+                                <Typography variant="body1" sx={{ 
+                                  fontWeight: 'bold', 
+                                  color: c.user_info?.is_admin ? 'error.main' : 'success.main',
+                                  fontSize: '1rem'
+                                }}>
+                                  {c.user_info?.username || 'Expert'}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+                                  {c.user_info?.is_admin ? 'System Administrator' : 'Technical Expert & Moderator'}
+                                </Typography>
+                              </Box>
+                            </Box>
+                            <Box sx={{ textAlign: 'right' }}>
+                              <Typography variant="body2" sx={{ fontWeight: 'medium', color: 'primary.main' }}>
+                                Solution Provided
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary">
+                                {new Date(c.timestamp).toLocaleString()}
+                              </Typography>
+                            </Box>
+                          </Box>
+                        </Box>
+                      </Paper>
+                    ))
+                  }
+                  
+                  <Divider sx={{ my: 4, borderColor: 'rgba(76, 175, 80, 0.3)', borderWidth: 2 }} />
+                </Box>
+              )}
+              
+              {/* Regular Comments Section */}
+              <Typography variant="h6" gutterBottom sx={{ mt: 3 }}>
+                Discussion ({comments.filter(c => !c.user_info?.is_moderator && !c.user_info?.is_admin).length})
+              </Typography>
+              
+              {comments.filter(c => !c.user_info?.is_moderator && !c.user_info?.is_admin).length > 0 ? (
                 <List>
-                  {comments.map((c) => (
-                    <ListItem key={c._id} divider sx={{ alignItems: 'flex-start' }}>
-                      <Avatar sx={{ mr: 2, mt: 1 }}>
-                        <Person />
-                      </Avatar>
-                      <ListItemText
-                        primary={c.comment}
-                        secondary={`${new Date(c.timestamp).toLocaleString()}`}
-                        sx={{ wordBreak: 'break-word' }}
-                      />
-                    </ListItem>
-                  ))}
+                  {comments
+                    .filter(c => !c.user_info?.is_moderator && !c.user_info?.is_admin)
+                    .map((c) => (
+                      <ListItem key={c._id} divider sx={{ alignItems: 'flex-start' }}>
+                        <Avatar sx={{ mr: 2, mt: 1 }}>
+                          {c.user_info?.username?.charAt(0).toUpperCase() || <Person />}
+                        </Avatar>
+                        <ListItemText
+                          primary={
+                            <Box>
+                              <Typography variant="body1" sx={{ mb: 1, whiteSpace: 'pre-wrap' }}>
+                                {c.comment}
+                              </Typography>
+                            </Box>
+                          }
+                          secondary={
+                            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 1 }}>
+                              <Typography variant="body2" color="primary">
+                                {c.user_info?.username || 'User'}
+                              </Typography>
+                              <Typography variant="caption" color="text.secondary">
+                                {new Date(c.timestamp).toLocaleString()}
+                              </Typography>
+                            </Box>
+                          }
+                          sx={{ wordBreak: 'break-word' }}
+                        />
+                      </ListItem>
+                    ))
+                  }
                 </List>
               ) : (
                 <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
-                  No comments yet. Be the first to comment!
+                  No discussion comments yet. Be the first to comment!
                 </Typography>
               )}
 
-              {/* Add Comment Form */}
-              <Box component="form" onSubmit={handleComment} sx={{ mt: 3 }}>
-                <TextField
-                  fullWidth
-                  multiline
-                  rows={3}
-                  variant="outlined"
-                  placeholder="Add a comment..."
-                  value={comment}
-                  onChange={(e) => setComment(e.target.value)}
-                  sx={{ mb: 2 }}
-                />
-                <Button
-                  type="submit"
-                  variant="contained"
-                  startIcon={<Send />}
-                  disabled={!comment.trim()}
-                >
-                  Add Comment
-                </Button>
-              </Box>
+              {/* Expert Solution Input - For Moderators/Admins Only */}
+              {(user?.is_moderator || user?.is_admin) && (
+                <Paper elevation={4} sx={{ p: 4, mb: 4, bgcolor: 'rgba(33, 150, 243, 0.08)', border: '2px solid rgba(33, 150, 243, 0.3)' }}>
+                  <Typography variant="h6" gutterBottom sx={{ 
+                    color: 'primary.main', 
+                    fontWeight: 'bold',
+                    display: 'flex',
+                    alignItems: 'center',
+                    mb: 3
+                  }}>
+                    🎯 Provide Expert Solution
+                    <Chip 
+                      label={user?.is_admin ? 'ADMIN' : 'MODERATOR'}
+                      size="small"
+                      color={user?.is_admin ? 'error' : 'success'}
+                      sx={{ ml: 2, fontWeight: 'bold' }}
+                    />
+                  </Typography>
+                  
+                  <Alert severity="info" sx={{ mb: 3 }}>
+                    <Typography variant="body2">
+                      <strong>Expert Solution Guidelines:</strong> Provide comprehensive, professional solutions that will be prominently displayed to help resolve this ticket.
+                    </Typography>
+                  </Alert>
 
-              {error && (
-                <Alert severity="error" sx={{ mt: 2 }}>
-                  {error}
-                </Alert>
+                  <Box component="form" onSubmit={handleComment}>
+                    <TextField
+                      fullWidth
+                      multiline
+                      rows={6}
+                      variant="outlined"
+                      label="Expert Solution"
+                      placeholder="🎯 EXPERT SOLUTION:
+
+1. **Root Cause**: Describe what's causing the issue
+2. **Immediate Fix**: Step-by-step solution  
+3. **Best Practices**: Recommendations for future
+4. **Prevention**: How to avoid this issue
+
+Your solution will be prominently displayed in the Expert Solutions section."
+                      value={comment}
+                      onChange={(e) => setComment(e.target.value)}
+                      sx={{ 
+                        mb: 3,
+                        '& .MuiOutlinedInput-root': {
+                          backgroundColor: 'rgba(30, 30, 30, 0.9)',
+                          color: 'white',
+                          fontSize: '1rem',
+                          lineHeight: 1.6,
+                          '& fieldset': { 
+                            borderColor: 'rgba(33, 150, 243, 0.5)',
+                            borderWidth: 2
+                          },
+                          '&:hover fieldset': { 
+                            borderColor: 'rgba(33, 150, 243, 0.7)' 
+                          },
+                          '&.Mui-focused fieldset': { 
+                            borderColor: 'primary.main',
+                            borderWidth: 2
+                          },
+                        },
+                        '& .MuiInputBase-input': {
+                          color: 'white',
+                        },
+                        '& .MuiInputBase-input::placeholder': {
+                          color: 'rgba(255, 255, 255, 0.7)',
+                          opacity: 1,
+                        },
+                        '& .MuiInputLabel-root': {
+                          color: 'primary.main',
+                          fontWeight: 'medium'
+                        }
+                      }}
+                    />
+                    <Box sx={{ display: 'flex', gap: 2 }}>
+                      <Button
+                        type="submit"
+                        variant="contained"
+                        size="large"
+                        startIcon={user?.is_admin ? <AccountCircle /> : <PriorityHigh />}
+                        disabled={!comment.trim()}
+                        sx={{ 
+                          bgcolor: user?.is_admin ? 'error.main' : 'success.main',
+                          '&:hover': {
+                            bgcolor: user?.is_admin ? 'error.dark' : 'success.dark',
+                          },
+                          fontWeight: 'bold',
+                          px: 4,
+                          py: 1.5
+                        }}
+                      >
+                        {user?.is_admin ? 'Provide Admin Solution' : 'Provide Expert Solution'}
+                      </Button>
+                      {comment.trim() && (
+                        <Button
+                          variant="outlined"
+                          onClick={() => setComment('')}
+                          sx={{ color: 'text.secondary' }}
+                        >
+                          Clear
+                        </Button>
+                      )}
+                    </Box>
+
+                    {error && (
+                      <Alert severity="error" sx={{ mt: 2 }}>
+                        {error}
+                      </Alert>
+                    )}
+                  </Box>
+                </Paper>
               )}
+
+              {/* Regular Comment Input - For All Users */}
+              <Paper elevation={3} sx={{ p: 4, mb: 3 }}>
+                <Typography variant="h6" gutterBottom>
+                  💬 Add Comment
+                </Typography>
+                
+                {/* Only show regular comment form if not moderator/admin OR if they want to add a regular comment */}
+                {!(user?.is_moderator || user?.is_admin) && (
+                  <>
+                    <Box component="form" onSubmit={handleComment} sx={{ mt: 2 }}>
+                      <TextField
+                        fullWidth
+                        multiline
+                        rows={3}
+                        variant="outlined"
+                        placeholder="Add a comment or ask a question..."
+                        value={comment}
+                        onChange={(e) => setComment(e.target.value)}
+                        sx={{ 
+                          mb: 2,
+                          '& .MuiOutlinedInput-root': {
+                            backgroundColor: 'rgba(255, 255, 255, 0.05)',
+                            color: 'text.primary',
+                            '& fieldset': { 
+                              borderColor: 'rgba(255, 255, 255, 0.2)' 
+                            },
+                            '&:hover fieldset': { 
+                              borderColor: 'rgba(255, 255, 255, 0.4)' 
+                            },
+                            '&.Mui-focused fieldset': { 
+                              borderColor: 'primary.main' 
+                            },
+                          },
+                          '& .MuiInputBase-input::placeholder': {
+                            color: 'rgba(255, 255, 255, 0.5)',
+                            opacity: 1,
+                          },
+                        }}
+                      />
+                      <Button
+                        type="submit"
+                        variant="contained"
+                        startIcon={<Send />}
+                        disabled={!comment.trim()}
+                      >
+                        Add Comment
+                      </Button>
+                    </Box>
+
+                    {error && (
+                      <Alert severity="error" sx={{ mt: 2 }}>
+                        {error}
+                      </Alert>
+                    )}
+                  </>
+                )}
+                
+                {/* For moderators/admins, show option to add regular comment too */}
+                {(user?.is_moderator || user?.is_admin) && (
+                  <Alert severity="info" sx={{ mt: 2 }}>
+                    <Typography variant="body2">
+                      As a {user?.is_admin ? 'system administrator' : 'moderator'}, your solutions will be displayed in the Expert Solutions section above. 
+                      Use the Expert Solution box for comprehensive solutions, or the regular comment section below for quick clarifications.
+                    </Typography>
+                  </Alert>
+                )}
+              </Paper>
             </Paper>
 
             {/* Attachments Section */}
@@ -476,6 +909,63 @@ function TicketDetail() {
           </Grid>
         </Grid>
       </Container>
+
+      {/* Status Update Dialog */}
+      <Dialog
+        open={statusDialogOpen}
+        onClose={() => setStatusDialogOpen(false)}
+        aria-labelledby="status-update-dialog-title"
+        aria-describedby="status-update-dialog-description"
+      >
+        <DialogTitle id="status-update-dialog-title">
+          Update Ticket Status
+        </DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary" gutterBottom>
+            Current Status: <strong>{ticket.status}</strong>
+          </Typography>
+          <FormControl fullWidth variant="outlined" sx={{ mt: 1 }}>
+            <InputLabel id="new-status-label">New Status</InputLabel>
+            <Select
+              labelId="new-status-label"
+              id="new-status"
+              value={newStatus}
+              onChange={(e) => setNewStatus(e.target.value)}
+              label="New Status"
+            >
+              <MenuItem value="open">Open</MenuItem>
+              <MenuItem value="in_progress">In Progress</MenuItem>
+              <MenuItem value="closed">Closed</MenuItem>
+            </Select>
+          </FormControl>
+          {error && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {error}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setStatusDialogOpen(false)} color="primary">
+            Cancel
+          </Button>
+          <Button 
+            onClick={handleStatusUpdate} 
+            color="primary" 
+            variant="contained"
+            disabled={statusUpdateLoading}
+          >
+            {statusUpdateLoading ? <CircularProgress size={24} /> : "Update Status"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Snackbar for Status Update Feedback */}
+      <Snackbar
+        open={snackbarOpen}
+        autoHideDuration={6000}
+        onClose={() => setSnackbarOpen(false)}
+        message={snackbarMessage}
+      />
     </Box>
   );
 }

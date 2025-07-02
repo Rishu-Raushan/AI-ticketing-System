@@ -1,0 +1,36 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Dashboard Logic Test</title>
+</head>
+<body>
+    <h1>Dashboard Logic Test</h1>
+    <div id="test-results"></div>
+    
+    <script>
+        // Simulate the dashboard logic
+        const testUser = {
+            username: "rahul",
+            is_moderator: true,
+            is_admin: false
+        };
+        
+        const isModerator = testUser?.is_moderator || testUser?.is_admin;
+        const isAdmin = testUser?.is_admin;
+        
+        const results = document.getElementById('test-results');
+        results.innerHTML = `
+            <h2>Test Results:</h2>
+            <p><strong>User:</strong> ${JSON.stringify(testUser, null, 2)}</p>
+            <p><strong>isModerator:</strong> ${isModerator}</p>
+            <p><strong>isAdmin:</strong> ${isAdmin}</p>
+            <p><strong>Should fetch assigned tickets:</strong> ${isModerator ? 'YES' : 'NO'}</p>
+            <h3>Expected Dashboard Display:</h3>
+            <p>Total Tickets: [All visible tickets]</p>
+            <p>Assigned to Me: <strong>5</strong> (should not be 0)</p>
+            <p>Unassigned: 0</p>
+        `;
+    </script>
+</body>
+</html>

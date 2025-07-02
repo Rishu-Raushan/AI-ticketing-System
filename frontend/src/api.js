@@ -65,4 +65,16 @@ api.interceptors.response.use(
   }
 );
 
+// Export the configured axios instance
 export default api;
+
+// Additional API helper functions
+export const updateTicketStatus = async (ticketId, status) => {
+  try {
+    const response = await api.post(`/tickets/${ticketId}/update-status`, { status });
+    return response.data;
+  } catch (error) {
+    console.error('Error updating ticket status:', error);
+    throw error;
+  }
+};

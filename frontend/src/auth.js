@@ -14,18 +14,23 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const fetchUserData = async () => {
       if (token && !user) {
+        console.log("🔄 Auth provider: Attempting to fetch user data...");
         try {
           api.defaults.headers.common['Authorization'] = `Bearer ${token}`;
           const userRes = await api.get('/users/me');
-          console.log("Auth provider fetched user data:", userRes.data);
+          console.log("✅ Auth provider fetched user data:", userRes.data);
           setUser(userRes.data);
           localStorage.setItem("user", JSON.stringify(userRes.data));
         } catch (err) {
-          console.error("Failed to fetch user data:", err);
+          console.error("❌ Failed to fetch user data:", err);
+          console.error("Error details:", err.response?.status, err.response?.data);
           // If API call fails, clear token - it may be expired
           if (err.response?.status === 401) {
+            console.log("🔑 Token appears to be expired, clearing auth data");
             setToken(null);
+            setUser(null);
             localStorage.removeItem("token");
+            localStorage.removeItem("user");
           }
         }
       }

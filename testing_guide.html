@@ -1,0 +1,118 @@
+<!-- Testing Instructions for Dashboard Fix -->
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Dashboard Fix Testing Guide</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; line-height: 1.6; }
+        .step { background: #f0f8ff; padding: 15px; margin: 10px 0; border-radius: 5px; border-left: 4px solid #007acc; }
+        .console-code { background: #f4f4f4; padding: 10px; font-family: monospace; border-radius: 3px; }
+        .expected { background: #e8f5e8; padding: 10px; border-radius: 3px; }
+        .warning { background: #fff3cd; padding: 10px; border-radius: 3px; border-left: 4px solid #ffc107; }
+    </style>
+</head>
+<body>
+    <h1>🔧 Dashboard Fix Testing Guide</h1>
+    
+    <div class="warning">
+        <strong>⚠️ Important:</strong> The backend should be running on port 8000 and frontend on port 3000
+    </div>
+
+    <div class="step">
+        <h3>Step 1: Open the Application</h3>
+        <ol>
+            <li>Open your browser</li>
+            <li>Navigate to: <code>http://localhost:3000</code></li>
+        </ol>
+    </div>
+
+    <div class="step">
+        <h3>Step 2: Open Developer Console</h3>
+        <ol>
+            <li>Press <strong>F12</strong> (or Right-click → Inspect)</li>
+            <li>Click on the <strong>"Console"</strong> tab</li>
+            <li>Make sure you can see the console input area at the bottom</li>
+        </ol>
+    </div>
+
+    <div class="step">
+        <h3>Step 3: Clear localStorage</h3>
+        <ol>
+            <li>In the console, type the following command:</li>
+            <div class="console-code">localStorage.clear()</div>
+            <li>Press <strong>Enter</strong></li>
+            <li>You should see <code>undefined</code> as the result</li>
+            <li>You can verify it's cleared by typing: <code>localStorage.length</code> (should return 0)</li>
+        </ol>
+    </div>
+
+    <div class="step">
+        <h3>Step 4: Refresh the Page</h3>
+        <ol>
+            <li>Press <strong>Ctrl + R</strong> or click the refresh button</li>
+            <li>You should be redirected to the login page</li>
+        </ol>
+    </div>
+
+    <div class="step">
+        <h3>Step 5: Login as Moderator</h3>
+        <ol>
+            <li>Username: <strong>rahul</strong></li>
+            <li>Password: <strong>rahul123</strong></li>
+            <li>Click "Sign In"</li>
+        </ol>
+    </div>
+
+    <div class="step">
+        <h3>Step 6: Watch Console Logs</h3>
+        <p>You should see debug messages like:</p>
+        <div class="console-code">
+🚀 useEffect triggered - token: true user: rahul is_moderator: true<br>
+🔍 fetchTickets called - user: {username: "rahul", is_moderator: true}<br>
+👨‍💼 User is moderator, fetching assigned tickets...<br>
+✅ Assigned tickets fetched: 5
+        </div>
+    </div>
+
+    <div class="step">
+        <h3>Step 7: Check Dashboard Numbers</h3>
+        <div class="expected">
+            <strong>Expected Result:</strong><br>
+            • Total Tickets: [some number]<br>
+            • <strong>Assigned to Me: 5</strong> (should NOT be 0)<br>
+            • Unassigned: 0
+        </div>
+    </div>
+
+    <h2>🚨 If It Still Shows 0</h2>
+    <div class="step">
+        <h3>Additional Debugging</h3>
+        <ol>
+            <li>Check if there are any red error messages in console</li>
+            <li>Look for network errors in the "Network" tab</li>
+            <li>Try logging out and logging back in</li>
+            <li>Check if the backend is running on port 8000</li>
+        </ol>
+    </div>
+
+    <h2>🎯 Quick Console Commands for Debugging</h2>
+    <div class="console-code">
+// Check current user data<br>
+JSON.parse(localStorage.getItem('user'))<br><br>
+
+// Check if token exists<br>
+localStorage.getItem('token')<br><br>
+
+// Clear storage and refresh<br>
+localStorage.clear(); location.reload();
+    </div>
+
+    <script>
+        // Add some interactive elements
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('📋 Dashboard Fix Testing Guide loaded');
+            console.log('💡 Tip: You can copy commands from this page and paste them in the application console');
+        });
+    </script>
+</body>
+</html>

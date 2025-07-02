@@ -128,7 +128,32 @@ def add_comment(ticket_id: str, user_id: str, comment: str):
 def get_comments(ticket_id: str):
     from bson import ObjectId
     comments = db["comments"].find({"ticket_id": ObjectId(ticket_id)}).sort("timestamp", 1)
-    return [{**c, "_id": str(c["_id"]), "ticket_id": str(c["ticket_id"])} for c in comments]
+    
+    # Enhance comments with user information
+    enhanced_comments = []
+    for c in comments:
+        comment_data = {**c, "_id": str(c["_id"]), "ticket_id": str(c["ticket_id"])}
+        
+        # Get user information
+        user = db["users"].find_one({"_id": ObjectId(c["user_id"])})
+        if user:
+            comment_data["user_info"] = {
+                "username": user.get("username", "Unknown"),
+                "email": user.get("email", ""),
+                "is_moderator": user.get("is_moderator", False),
+                "is_admin": user.get("is_admin", False)
+            }
+        else:
+            comment_data["user_info"] = {
+                "username": "Unknown User",
+                "email": "",
+                "is_moderator": False,
+                "is_admin": False
+            }
+        
+        enhanced_comments.append(comment_data)
+    
+    return enhanced_comments
 
 def add_notification(user_id: str, message: str):
     from datetime import datetime
