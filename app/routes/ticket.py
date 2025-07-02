@@ -68,8 +68,14 @@ def list_assigned_tickets(
         raise HTTPException(status_code=403, detail="Only moderators and admins can see assigned tickets")
     
     user_id = str(current_user["_id"])
-    # Get tickets by assigned_to_id
-    tickets = db["tickets"].find({"assigned_to_id": user_id}).skip(skip).limit(limit)
+    # Get tickets by assigned_to_id OR where user is in all_assigned_admins list
+    query = {
+        "$or": [
+            {"assigned_to_id": user_id},
+            {"all_assigned_admins": user_id}
+        ]
+    }
+    tickets = db["tickets"].find(query).skip(skip).limit(limit)
     return [{**t, "_id": str(t["_id"])} for t in tickets]
 
 
@@ -117,6 +123,38 @@ async def update(
         await notify_user(str(current_user["_id"]), f"Your ticket {ticket_id} was updated.")
         return {"msg": "Ticket updated"}
     raise HTTPException(status_code=404, detail="Ticket not found or no changes provided")
+
+
+# Stats routes - must come before /{ticket_id} route to avoid conflicts
+@router.get("/stats")
+def get_ticket_stats_endpoint(current_user: dict = Depends(get_current_admin_user)):
+    """Get ticket statistics (for admin dashboard)"""
+    from app.services.ticket_service import get_ticket_stats as get_stats_service
+    return get_stats_service()
+
+
+@router.get("/stats/by-type")
+def get_ticket_stats_by_type(current_user: dict = Depends(get_current_admin_user)):
+    """Get tickets grouped by type"""
+    return get_tickets_by_type()
+
+
+@router.get("/stats/by-priority")
+def get_ticket_stats_by_priority(current_user: dict = Depends(get_current_admin_user)):
+    """Get tickets grouped by priority"""
+    return get_tickets_by_priority()
+
+
+@router.get("/stats/top-skills")
+def get_top_skills(current_user: dict = Depends(get_current_admin_user)):
+    """Get top skills required by tickets"""
+    return get_top_required_skills()
+
+
+@router.get("/stats/moderator-utilization")
+def get_moderator_utilization(current_user: dict = Depends(get_current_admin_user)):
+    """Get statistics about moderator workloads"""
+    return get_moderator_utilization()
 
 
 @router.get("/{ticket_id}")
@@ -373,36 +411,6 @@ async def create_with_ai(ticket: TicketCreate, current_user: dict = Depends(get_
         raise HTTPException(status_code=500, detail=f"Failed to create ticket with AI: {str(e)}")
 
 
-@router.get("/stats")
-def get_ticket_stats(current_user: dict = Depends(get_current_admin_user)):
-    """Get ticket statistics (for admin dashboard)"""
-    return get_ticket_stats()
-
-
-@router.get("/stats/by-type")
-def get_ticket_stats_by_type(current_user: dict = Depends(get_current_admin_user)):
-    """Get tickets grouped by type"""
-    return get_tickets_by_type()
-
-
-@router.get("/stats/by-priority")
-def get_ticket_stats_by_priority(current_user: dict = Depends(get_current_admin_user)):
-    """Get tickets grouped by priority"""
-    return get_tickets_by_priority()
-
-
-@router.get("/stats/top-skills")
-def get_top_skills(current_user: dict = Depends(get_current_admin_user)):
-    """Get top skills required by tickets"""
-    return get_top_required_skills()
-
-
-@router.get("/stats/moderator-utilization")
-def get_moderator_utilization(current_user: dict = Depends(get_current_admin_user)):
-    """Get statistics about moderator workloads"""
-    return get_moderator_utilization()
-
-
 @router.get("/unassigned")
 def get_unassigned_tickets(current_user: dict = Depends(get_current_admin_user)):
     """Get all unassigned tickets"""
@@ -469,6 +477,88 @@ def assign_ticket_to_user(
         return {"message": f"Ticket assigned to {user['username']}"}
     
     raise HTTPException(status_code=500, detail="Failed to assign ticket")
+
+
+@router.post("/{ticket_id}/reassign")
+def reassign_ticket(
+    ticket_id: str, 
+    moderator_id: str = Body(..., embed=True),
+    current_user: dict = Depends(get_current_admin_user)
+):
+    """Admin endpoint to manually reassign tickets to specific moderators"""
+    try:
+        # Verify the moderator exists and is active
+        moderator = db["users"].find_one({
+            "_id": ObjectId(moderator_id), 
+            "is_moderator": True, 
+            "is_active": True
+        })
+        
+        if not moderator:
+            raise HTTPException(status_code=404, detail="Moderator not found or inactive")
+        
+        # Verify the ticket exists
+        ticket = db["tickets"].find_one({"_id": ObjectId(ticket_id)})
+        if not ticket:
+            raise HTTPException(status_code=404, detail="Ticket not found")
+        
+        # Assign the ticket
+        success = assign_ticket(ticket_id, moderator_id)
+        if not success:
+            raise HTTPException(status_code=500, detail="Failed to assign ticket")
+        
+        # Add admin comment about manual assignment
+        add_comment(ticket_id, str(current_user["_id"]), 
+                   f"🛡️ MANUAL ASSIGNMENT: I've manually assigned this ticket to {moderator['username']} who has the right expertise to help you. You're in good hands!")
+        
+        # Clear the manual assignment flag
+        db["tickets"].update_one(
+            {"_id": ObjectId(ticket_id)},
+            {"$unset": {"needs_manual_assignment": "", "admin_notes": ""}}
+        )
+        
+        return {
+            "success": True, 
+            "message": f"Ticket assigned to {moderator['username']}",
+            "assigned_to": {
+                "id": moderator_id,
+                "username": moderator["username"],
+                "email": moderator.get("email", "")
+            }
+        }
+        
+    except Exception as e:
+        print(f"[ERROR] Reassignment failed: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to reassign ticket: {str(e)}")
+
+
+@router.get("/admin/pending-assignment")
+def get_tickets_needing_assignment(current_user: dict = Depends(get_current_admin_user)):
+    """Get all tickets that need manual assignment by admin"""
+    try:
+        tickets = list(db["tickets"].find({"needs_manual_assignment": True}))
+        
+        # Convert ObjectId to string and add owner info
+        result = []
+        for ticket in tickets:
+            ticket["_id"] = str(ticket["_id"])
+            
+            # Get owner information
+            if ticket.get("owner_id"):
+                owner = db["users"].find_one({"_id": ObjectId(ticket["owner_id"])})
+                if owner:
+                    ticket["owner_info"] = {
+                        "username": owner.get("username", "Unknown"),
+                        "email": owner.get("email", "")
+                    }
+            
+            result.append(ticket)
+        
+        return result
+        
+    except Exception as e:
+        print(f"[ERROR] Failed to get pending assignments: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Failed to get pending assignments: {str(e)}")
 
 
 @router.get("/{ticket_id}/test-status")

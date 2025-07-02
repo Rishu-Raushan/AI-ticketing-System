@@ -33,6 +33,7 @@ import AssignmentIcon from '@mui/icons-material/Assignment';
 import DoneIcon from '@mui/icons-material/Done';
 import PersonAddIcon from '@mui/icons-material/PersonAdd';
 import LinkIcon from '@mui/icons-material/Link';
+import VisibilityIcon from '@mui/icons-material/Visibility';
 
 const ModeratorManagement = () => {
   const { mode } = useThemeMode();
@@ -154,6 +155,11 @@ const ModeratorManagement = () => {
   const handleOpenAssignmentDialog = (ticket) => {
     setSelectedTicket(ticket);
     setAssignmentDialog(true);
+  };
+
+  const handleViewTicket = (ticket) => {
+    // Navigate to ticket details page
+    window.open(`/ticket/${ticket._id}`, '_blank');
   };
 
   const handleCloseAssignmentDialog = () => {
@@ -380,46 +386,106 @@ const ModeratorManagement = () => {
                 {unassignedTickets.map((ticket) => (
                   <Paper 
                     key={ticket._id} 
-                    elevation={1}
+                    elevation={2}
                     sx={{ 
-                      mb: 2, 
-                      p: 1,
-                      bgcolor: mode === 'dark' ? 'rgba(66,66,100,0.4)' : 'rgba(248,249,250,1)'
+                      mb: 3, 
+                      p: 2,
+                      bgcolor: mode === 'dark' ? 'rgba(66,66,100,0.6)' : 'rgba(255,255,255,1)',
+                      border: mode === 'dark' ? '1px solid rgba(144, 202, 249, 0.12)' : '1px solid rgba(0,0,0,0.12)',
+                      borderRadius: 2,
+                      transition: 'all 0.3s ease',
+                      '&:hover': {
+                        elevation: 4,
+                        transform: 'translateY(-2px)',
+                        borderColor: mode === 'dark' ? 'rgba(144, 202, 249, 0.3)' : 'rgba(25, 118, 210, 0.3)'
+                      }
                     }}
                   >
                     <ListItem
-                      secondaryAction={
-                        <Button
-                          variant="contained"
-                          size="small"
-                          startIcon={<LinkIcon />}
-                          onClick={() => handleOpenAssignmentDialog(ticket)}
-                          color="primary"
-                        >
-                          Assign
-                        </Button>
-                      }
+                      sx={{ 
+                        pr: 20, // Add more right padding to prevent overlap
+                        flexDirection: 'column',
+                        alignItems: 'stretch'
+                      }}
                     >
-                      <ListItemText
-                        primary={
-                          <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                            <Typography variant="subtitle1">
-                              {ticket.title}
-                            </Typography>
-                            <Chip 
-                              size="small" 
-                              label={ticket.priority} 
-                              color={
-                                ticket.priority === 'critical' ? 'error' :
-                                ticket.priority === 'high' ? 'warning' :
-                                ticket.priority === 'medium' ? 'info' : 'success'
+                      <Box sx={{ 
+                        display: 'flex', 
+                        justifyContent: 'space-between', 
+                        alignItems: 'flex-start',
+                        width: '100%'
+                      }}>
+                        <Box sx={{ flex: 1, pr: 2 }}>
+                          <ListItemText
+                            primary={
+                              <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                                <Typography variant="subtitle1">
+                                  {ticket.title}
+                                </Typography>
+                                <Chip 
+                                  size="small" 
+                                  label={ticket.priority} 
+                                  color={
+                                    ticket.priority === 'critical' ? 'error' :
+                                    ticket.priority === 'high' ? 'warning' :
+                                    ticket.priority === 'medium' ? 'info' : 'success'
+                                  }
+                                  sx={{ ml: 1 }}
+                                />
+                              </Box>
+                            }
+                            secondary={`AI Analysis: ${ticket.ai_notes || 'Not available'}`}
+                          />
+                        </Box>
+                        
+                        <Box sx={{ 
+                          display: 'flex', 
+                          flexDirection: 'column',
+                          gap: 1,
+                          minWidth: '120px',
+                          alignItems: 'stretch'
+                        }}>
+                          <Button
+                            variant="outlined"
+                            size="small"
+                            startIcon={<VisibilityIcon />}
+                            onClick={() => handleViewTicket(ticket)}
+                            sx={{
+                              bgcolor: mode === 'dark' ? 'rgba(144, 202, 249, 0.08)' : 'rgba(25, 118, 210, 0.04)',
+                              borderColor: mode === 'dark' ? '#90caf9' : '#1976d2',
+                              color: mode === 'dark' ? '#90caf9' : '#1976d2',
+                              fontWeight: 600,
+                              fontSize: '0.75rem',
+                              py: 0.5,
+                              px: 2,
+                              '&:hover': {
+                                bgcolor: mode === 'dark' ? 'rgba(144, 202, 249, 0.12)' : 'rgba(25, 118, 210, 0.08)',
+                                borderColor: mode === 'dark' ? '#90caf9' : '#1976d2',
                               }
-                              sx={{ ml: 1 }}
-                            />
-                          </Box>
-                        }
-                        secondary={`AI Analysis: ${ticket.ai_notes || 'Not available'}`}
-                      />
+                            }}
+                          >
+                            VIEW
+                          </Button>
+                          <Button
+                            variant="contained"
+                            size="small"
+                            startIcon={<LinkIcon />}
+                            onClick={() => handleOpenAssignmentDialog(ticket)}
+                            sx={{
+                              bgcolor: mode === 'dark' ? '#1976d2' : '#1976d2',
+                              color: 'white',
+                              fontWeight: 600,
+                              fontSize: '0.75rem',
+                              py: 0.5,
+                              px: 2,
+                              '&:hover': {
+                                bgcolor: mode === 'dark' ? '#1565c0' : '#1565c0',
+                              }
+                            }}
+                          >
+                            ASSIGN
+                          </Button>
+                        </Box>
+                      </Box>
                     </ListItem>
                     <Box sx={{ px: 2, pb: 1 }}>
                       <Typography variant="subtitle2" color="textSecondary" sx={{ mt: 1 }}>

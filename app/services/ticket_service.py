@@ -65,11 +65,25 @@ def create_ticket(ticket: TicketCreate, owner_id: str):
     ticket_id = str(result.inserted_id)
     ticket_dict["_id"] = ticket_id
     
-    # Add to event queue for AI processing
-    asyncio.create_task(add_event(EventType.TICKET_CREATED, {
-        "ticket_id": ticket_id,
-        "ticket_data": ticket_dict
-    }))
+    # Try to add to event queue for AI processing
+    try:
+        # Check if we have a running event loop
+        loop = asyncio.get_running_loop()
+        loop.create_task(add_event(EventType.TICKET_CREATED, {
+            "ticket_id": ticket_id,
+            "ticket_data": ticket_dict
+        }))
+    except RuntimeError:
+        # No running event loop, process synchronously
+        print(f"[DEBUG] No event loop, processing ticket {ticket_id} synchronously")
+        try:
+            # Process the ticket creation immediately
+            asyncio.run(process_ticket_created({
+                "ticket_id": ticket_id,
+                "ticket_data": ticket_dict
+            }))
+        except Exception as e:
+            print(f"[ERROR] Failed to process ticket creation: {e}")
     
     return ticket_dict
 
@@ -91,6 +105,26 @@ def assign_ticket(ticket_id: str, user_id: str):
         {"$set": {"assigned_to_id": user_id, "status": TicketStatus.in_progress.value}}
     )
     return result.modified_count > 0
+
+def assign_ticket_to_multiple_admins(ticket_id: str, admin_ids: list):
+    """Assign ticket to multiple admins by creating multiple assignment records"""
+    # Set the primary assignment to the first admin (for backward compatibility)
+    primary_admin = admin_ids[0] if admin_ids else None
+    
+    if primary_admin:
+        # Update the main ticket record
+        result = db["tickets"].update_one(
+            {"_id": ObjectId(ticket_id)},
+            {"$set": {
+                "assigned_to_id": primary_admin,
+                "status": TicketStatus.in_progress.value,
+                "multiple_admin_assignment": True,
+                "all_assigned_admins": admin_ids,
+                "assignment_type": "multi_admin"
+            }}
+        )
+        return result.modified_count > 0
+    return False
 
 def update_ticket(ticket_id: str, title: str = None, description: str = None):
     update_fields = {}
@@ -231,8 +265,14 @@ def get_ticket_stats():
         }}
     ]
     status_counts = list(db["tickets"].aggregate(pipeline))
-    open_count = next((x["count"] for x in status_counts if x["_id"] == "open"), 0)
+    
+    # Count open tickets (both "open" and "in_progress" are considered open/non-closed)
+    open_status_count = next((x["count"] for x in status_counts if x["_id"] == "open"), 0)
+    in_progress_count = next((x["count"] for x in status_counts if x["_id"] == "in_progress"), 0)
+    total_open_count = open_status_count + in_progress_count
+    
     closed_count = next((x["count"] for x in status_counts if x["_id"] == "closed"), 0)
+    
     # Average resolution time (for closed tickets)
     closed_tickets = db["tickets"].find({"status": "closed"})
     times = []
@@ -242,8 +282,9 @@ def get_ticket_stats():
         if created and closed:
             times.append((closed - created).total_seconds())
     avg_resolution = sum(times) / len(times) / 3600 if times else 0  # in hours
+    
     return {
-        "open_count": open_count,
+        "open_count": total_open_count,
         "closed_count": closed_count,
         "avg_resolution_hours": round(avg_resolution, 2)
     }
@@ -298,20 +339,66 @@ async def process_ticket_created(data: Dict[str, Any]):
         await add_event(EventType.TICKET_ASSIGNED, {
             "ticket_id": ticket_id,
             "assigned_to": str(moderator["_id"]),
-            "assigned_to_username": moderator["username"]
+            "assigned_to_username": moderator["username"],
+            "assignment_type": "skill_match"
         })
+        
+        # Add a comment explaining the assignment
+        add_comment(ticket_id, str(moderator["_id"]), 
+                   f"🎯 EXPERT ASSIGNED: This ticket has been assigned to me based on my expertise in: {', '.join(ai_result.get('required_skills', []))}")
+                   
     else:
-        # No matching moderator found, assign to an admin instead
+        # No matching moderator found - keep unassigned for admin manual assignment
+        print(f"[INFO] No moderator found with skills: {ai_result.get('required_skills', [])} - keeping unassigned for admin review")
+        
+        # Get all active admins for notification purposes
         admins = list(db["users"].find({"is_admin": True, "is_active": True}))
+        
         if admins and len(admins) > 0:
-            admin = admins[0]  # Choose the first admin
-            assign_ticket(ticket_id, str(admin["_id"]))
+            # DO NOT assign to any admin - keep ticket unassigned
+            # Just mark it for manual assignment and add a system comment
             
-            await add_event(EventType.TICKET_ASSIGNED, {
-                "ticket_id": ticket_id, 
-                "assigned_to": str(admin["_id"]),
-                "assigned_to_username": admin["username"]
-            })
+            # Add explanatory comment from system (using first admin as commenter for consistency)
+            first_admin = admins[0]
+            add_comment(ticket_id, str(first_admin["_id"]), 
+                       f"� ADMIN ATTENTION: This ticket requires expertise in {', '.join(ai_result.get('required_skills', []))} which doesn't match any currently available moderator. The ticket remains unassigned and needs manual assignment by an admin.")
+                       
+            # Mark ticket for manual moderator assignment but keep it unassigned
+            db["tickets"].update_one(
+                {"_id": ObjectId(ticket_id)},
+                {"$set": {
+                    "status": TicketStatus.open.value,  # Keep in open state
+                    "assigned_to_id": None,  # Keep unassigned
+                    "needs_manual_assignment": True,
+                    "required_skills": ai_result.get("required_skills", []),
+                    "admin_notes": f"No moderator found with skills: {', '.join(ai_result.get('required_skills', []))} - needs manual assignment",
+                    "assignment_type": "awaiting_admin_assignment"
+                }}
+            )
+            
+            # Create notification events for all admins (but don't assign the ticket)
+            for admin in admins:
+                await add_event(EventType.TICKET_CREATED, {
+                    "ticket_id": ticket_id, 
+                    "admin_id": str(admin["_id"]),
+                    "admin_username": admin["username"],
+                    "message": f"New unassigned ticket needs manual assignment: {ai_result.get('title', 'Ticket')}"
+                })
+                
+        else:
+            # No admins available - this should rarely happen
+            print(f"[ERROR] No admins available for ticket {ticket_id}")
+            db["tickets"].update_one(
+                {"_id": ObjectId(ticket_id)},
+                {"$set": {
+                    "status": TicketStatus.open.value,
+                    "assigned_to_id": None,
+                    "needs_manual_assignment": True,
+                    "required_skills": ai_result.get("required_skills", []),
+                    "admin_notes": "No moderator found and no admins available",
+                    "assignment_type": "awaiting_admin_assignment"
+                }}
+            )
 
 async def process_ticket_assigned(data: Dict[str, Any]):
     """Process a ticket assignment event"""
