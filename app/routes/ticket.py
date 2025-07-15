@@ -20,8 +20,11 @@ from app.services.ticket_service import (
     get_moderator_utilization,
     get_unassigned_tickets,
 )
+from app.services.user_service import get_user_by_id
 from app.services.gemini_service import get_gemini_suggestion
 from app.core.security import get_current_active_user, get_current_admin_user
+# Import enhanced email notification service
+from app.services.email_service_enhanced import EmailNotificationService
 
 router = APIRouter(prefix="/tickets", tags=["tickets"])
 
@@ -268,10 +271,28 @@ async def update_ticket_status(
     )
     
     if result.modified_count > 0:
-        # Notify owner if moderator/admin updated the ticket
+        # Send enhanced email notifications for status updates
         if is_moderator_or_admin:
             ticket = db["tickets"].find_one({"_id": ObjectId(ticket_id)})
             if ticket and ticket.get("owner_id") and ticket.get("owner_id") != str(current_user["_id"]):
+                # Get user and moderator details for enhanced email
+                user = get_user_by_id(ticket["owner_id"]) if ticket.get("owner_id") else None
+                moderator = get_user_by_id(str(current_user["_id"]))
+                
+                if user and user.get('email') and moderator:
+                    try:
+                        await EmailNotificationService.send_status_update_notification(
+                            ticket_id=ticket_id,
+                            user_email=user['email'],
+                            user_name=user.get('username', 'User'),
+                            new_status=status,
+                            moderator_name=moderator.get('username', 'Moderator')
+                        )
+                        print(f"✅ Status update email sent for ticket {ticket_id}")
+                    except Exception as e:
+                        print(f"❌ Error sending status update email: {str(e)}")
+                
+                # Also send the basic notification for backward compatibility
                 await notify_user(
                     ticket["owner_id"], 
                     f"Your ticket {ticket_id} status was updated to: {status}"

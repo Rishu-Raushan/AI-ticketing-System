@@ -42,6 +42,25 @@ import SupervisorAccountIcon from "@mui/icons-material/SupervisorAccount";
 import CreateIcon from "@mui/icons-material/Create";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 
+// Add CSS animations
+const styles = `
+  @keyframes pulse {
+    0%, 100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.3;
+    }
+  }
+`;
+
+// Inject styles
+if (typeof document !== 'undefined') {
+  const styleSheet = document.createElement("style");
+  styleSheet.innerText = styles;
+  document.head.appendChild(styleSheet);
+}
+
 function TabPanel(props) {
   const { children, value, index, ...other } = props;
   return (
@@ -197,88 +216,341 @@ function Dashboard() {
 
   const roleInfo = getRoleInfo();
 
-  const renderTicketCard = (ticket, showAssigneeInfo = false) => (
-    <Card 
-      key={ticket._id || ticket.id} 
-      sx={{ 
-        mb: 2, 
-        backgroundColor: '#272e3f',
-        '&:hover': {
-          boxShadow: '0 4px 20px rgba(0,0,0,0.25)',
-          transform: 'translateY(-2px)',
-        },
-        transition: 'all 0.3s ease',
-        borderRadius: 2,
-        cursor: 'pointer',
-        borderLeft: `4px solid ${roleInfo.color}`,
-      }}
-      component={Link}
-      to={`/ticket/${ticket._id || ticket.id}`}
-      style={{ textDecoration: 'none' }}
-    >
-      <CardContent sx={{ color: 'white' }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
-          <Typography variant="h6" gutterBottom fontWeight={600} sx={{ flex: 1 }}>
-            {ticket.title}
-          </Typography>
-          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-            {ticket.priority && (
-              <Chip 
-                label={ticket.priority} 
-                size="small" 
-                color={
-                  ticket.priority === 'high' ? 'error' : 
-                  ticket.priority === 'medium' ? 'warning' : 'default'
-                }
-              />
-            )}
-            {ticket.status && (
-              <Chip 
-                label={ticket.status} 
-                size="small" 
-                variant="outlined"
-                sx={{ color: 'white', borderColor: 'white' }}
-              />
-            )}
-          </Box>
-        </Box>
-        <Typography variant="body2" color="text.secondary" sx={{ color: '#adb5bd', mb: 2 }}>
-          {ticket.description?.length > 100 
-            ? `${ticket.description.substring(0, 100)}...` 
-            : ticket.description}
-        </Typography>
-        {ticket.required_skills && ticket.required_skills.length > 0 && (
-          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
-            {ticket.required_skills.map((skill, index) => (
-              <Chip 
-                key={index}
-                label={skill}
-                size="small"
-                sx={{ 
-                  backgroundColor: 'rgba(33, 150, 243, 0.1)', 
-                  color: '#2196f3',
-                  fontSize: '0.75rem'
-                }}
-              />
-            ))}
-          </Box>
-        )}
-        {showAssigneeInfo && ticket.assigned_to_username && (
-          <Typography variant="caption" sx={{ color: '#adb5bd', fontStyle: 'italic' }}>
-            Assigned to: {ticket.assigned_to_username}
-          </Typography>
-        )}
-      </CardContent>
-    </Card>
-  );
+  const renderTicketCard = (ticket, showAssigneeInfo = false) => {
+    // Dynamic color based on priority
+    const getPriorityColor = () => {
+      switch(ticket.priority) {
+        case 'high': return '#dc2626';
+        case 'medium': return '#ea580c';
+        case 'low': return '#16a34a';
+        default: return '#2563eb';
+      }
+    };
 
-  return (
-    <Box sx={{ 
-      minHeight: '100vh', 
-      backgroundColor: '#0a0e1a',
-      display: 'flex',
-      flexDirection: 'column'
-    }}>
+    // Status color coding
+    const getStatusColor = () => {
+      switch(ticket.status) {
+        case 'open': return '#2563eb';
+        case 'in_progress': return '#ea580c';
+        case 'closed': return '#16a34a';
+        case 'pending': return '#6b7280';
+        default: return '#2563eb';
+      }
+    };
+
+    const priorityColor = getPriorityColor();
+    const statusColor = getStatusColor();
+
+    return (
+      <Card 
+        key={ticket._id || ticket.id} 
+        sx={{ 
+          mb: 6, // Much more space between cards
+          background: '#3b82f6', // Light blue background
+          border: '1px solid #2563eb',
+          borderRadius: 4,
+          overflow: 'hidden',
+          position: 'relative',
+          boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2)',
+          '&:hover': {
+            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.3), 0 10px 10px -5px rgba(0, 0, 0, 0.2)',
+            transform: 'translateY(-6px)',
+            borderColor: priorityColor,
+            borderWidth: '2px',
+          },
+          transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+          cursor: 'pointer',
+          // Left border for priority indication
+          borderLeft: `6px solid ${priorityColor}`,
+        }}
+        component={Link}
+        to={`/ticket/${ticket._id || ticket.id}`}
+        style={{ textDecoration: 'none' }}
+      >
+        <CardContent sx={{ p: 4 }}>
+          {/* Single unified content section */}
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 3 }}>
+            <Box sx={{ flex: 1, mr: 3 }}>
+              <Typography 
+                variant="h5" 
+                sx={{ 
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  fontSize: '1.5rem',
+                  lineHeight: 1.2,
+                  mb: 2
+                }}
+              >
+                {ticket.title}
+              </Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 3, mb: 3 }}>
+                <Typography 
+                  variant="body2" 
+                  sx={{ 
+                    color: '#ffffff',
+                    fontWeight: 600,
+                    fontSize: '0.875rem',
+                    backgroundColor: '#1e40af',
+                    padding: '6px 12px',
+                    borderRadius: '20px'
+                  }}
+                >
+                  🎫 #{ticket._id?.slice(-6) || ticket.id?.slice(-6) || 'N/A'}
+                </Typography>
+                {ticket.created_at && (
+                  <Typography 
+                    variant="body2" 
+                    sx={{ 
+                      color: '#ffffff',
+                      fontWeight: 500,
+                      fontSize: '0.875rem',
+                      backgroundColor: '#1e40af',
+                      padding: '6px 12px',
+                      borderRadius: '20px'
+                    }}
+                  >
+                    📅 {new Date(ticket.created_at).toLocaleDateString()}
+                  </Typography>
+                )}
+              </Box>
+            </Box>
+            
+            {/* Status and Priority Badges */}
+            <Box sx={{ display: 'flex', gap: 2, flexDirection: 'column', alignItems: 'flex-end' }}>
+              {ticket.status && (
+                <Chip 
+                  label={ticket.status.replace('_', ' ').toUpperCase()} 
+                  size="medium" 
+                  sx={{
+                    backgroundColor: statusColor,
+                    color: 'white',
+                    fontWeight: 700,
+                    fontSize: '0.875rem',
+                    height: '36px',
+                    minWidth: '120px',
+                    boxShadow: `0 4px 12px ${statusColor}30`,
+                    '&:hover': {
+                      backgroundColor: statusColor,
+                      filter: 'brightness(1.1)'
+                    }
+                  }}
+                />
+              )}
+              {ticket.priority && (
+                <Chip 
+                  label={`${ticket.priority.toUpperCase()} PRIORITY`}
+                  size="medium" 
+                  sx={{
+                    backgroundColor: priorityColor,
+                    color: 'white',
+                    fontWeight: 700,
+                    fontSize: '0.875rem',
+                    height: '36px',
+                    minWidth: '120px',
+                    boxShadow: `0 4px 12px ${priorityColor}30`,
+                    '&:hover': {
+                      backgroundColor: priorityColor,
+                      filter: 'brightness(1.1)'
+                    }
+                  }}
+                />
+              )}
+            </Box>
+          </Box>
+
+          {/* Description */}
+          <Typography 
+            variant="body1" 
+            sx={{ 
+              color: '#ffffff',
+              lineHeight: 1.7,
+              fontSize: '1rem',
+              fontWeight: 400,
+              textAlign: 'justify',
+              mb: 3
+            }}
+          >
+            {ticket.description?.length > 180 
+              ? `${ticket.description.substring(0, 180)}...` 
+              : ticket.description || 'No description provided'}
+          </Typography>
+
+          {/* Skills Section */}
+          {ticket.required_skills && ticket.required_skills.length > 0 && (
+            <Box sx={{ mb: 3 }}>
+              <Typography 
+                variant="h6" 
+                sx={{ 
+                  color: '#ffffff',
+                  fontWeight: 600,
+                  mb: 2,
+                  fontSize: '1rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 2
+                }}
+              >
+                🛠️ REQUIRED SKILLS
+              </Typography>
+              <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+                {ticket.required_skills.slice(0, 6).map((skill, index) => (
+                  <Chip 
+                    key={index}
+                    label={skill}
+                    size="medium"
+                    sx={{ 
+                      backgroundColor: '#1e40af',
+                      color: '#ffffff',
+                      fontWeight: 600,
+                      fontSize: '0.875rem',
+                      height: '32px',
+                      borderRadius: '16px',
+                      '&:hover': {
+                        backgroundColor: '#1d4ed8',
+                        transform: 'translateY(-1px)'
+                      },
+                      transition: 'all 0.2s ease'
+                    }}
+                  />
+                ))}
+                {ticket.required_skills.length > 6 && (
+                  <Chip 
+                    label={`+${ticket.required_skills.length - 6} more`}
+                    size="medium"
+                    sx={{ 
+                      backgroundColor: '#1e40af',
+                      color: '#ffffff',
+                      fontWeight: 600,
+                      fontSize: '0.875rem',
+                      height: '32px',
+                      borderRadius: '16px'
+                    }}
+                  />
+                )}
+              </Box>
+            </Box>
+          )}
+
+          {/* Footer Section */}
+          <Box sx={{ 
+            display: 'flex', 
+            justifyContent: 'space-between', 
+            alignItems: 'center',
+            pt: 2,
+            borderTop: '1px solid #2563eb'
+          }}>
+            {showAssigneeInfo && ticket.assigned_to_username ? (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                <Avatar 
+                  sx={{ 
+                    width: 40, 
+                    height: 40, 
+                    backgroundColor: '#4a5568',
+                    fontSize: '1.125rem',
+                    fontWeight: 'bold',
+                    color: '#ffffff'
+                  }}
+                >
+                  {ticket.assigned_to_username.charAt(0).toUpperCase()}
+                </Avatar>
+                <Box>
+                  <Typography 
+                    variant="body1" 
+                    sx={{ 
+                      color: '#ffffff',
+                      fontWeight: 600,
+                      fontSize: '0.95rem'
+                    }}
+                  >
+                    Assigned to
+                  </Typography>
+                  <Typography 
+                    variant="body2" 
+                    sx={{ 
+                      color: '#cbd5e1',
+                      fontWeight: 500
+                    }}
+                  >
+                    {ticket.assigned_to_username}
+                  </Typography>
+                </Box>
+              </Box>
+            ) : (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                <Avatar 
+                  sx={{ 
+                    width: 40, 
+                    height: 40, 
+                    backgroundColor: '#4a5568',
+                    fontSize: '1.125rem',
+                    fontWeight: 'bold',
+                    color: '#ffffff'
+                  }}
+                >
+                  📝
+                </Avatar>
+                <Box>
+                  <Typography 
+                    variant="body1" 
+                    sx={{ 
+                      color: '#ffffff',
+                      fontWeight: 600,
+                      fontSize: '0.95rem'
+                    }}
+                  >
+                    Your Ticket
+                  </Typography>
+                  <Typography 
+                    variant="body2" 
+                    sx={{ 
+                      color: '#cbd5e1',
+                      fontWeight: 500
+                    }}
+                  >
+                    {ticket.created_by_username || 'Created by you'}
+                  </Typography>
+                </Box>
+              </Box>
+            )}
+            
+            <Box sx={{ 
+              display: 'flex', 
+              alignItems: 'center', 
+              gap: 2,
+              backgroundColor: '#4a5568',
+              padding: '12px 20px',
+              borderRadius: '25px'
+            }}>
+              <Typography 
+                variant="body1" 
+                sx={{ 
+                  color: '#ffffff',
+                  fontWeight: 600,
+                  fontSize: '0.9rem'
+                }}
+              >
+                👆 Click to view details
+              </Typography>
+              <Box sx={{ 
+                width: 12, 
+                height: 12, 
+                borderRadius: '50%', 
+                backgroundColor: priorityColor,
+                animation: 'pulse 2s infinite',
+                boxShadow: `0 0 16px ${priorityColor}60`
+              }} />
+            </Box>
+          </Box>
+        </CardContent>
+      </Card>
+    );
+  };    return (
+      <Box sx={{ 
+        minHeight: '100vh', 
+        background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #334155 100%)',
+        display: 'flex',
+        flexDirection: 'column'
+      }}>
       {/* Enhanced Header */}
       <AppBar position="static" sx={{ 
         backgroundColor: '#1a1f2c',
@@ -342,57 +614,57 @@ function Dashboard() {
       </AppBar>
 
       {/* Main Content */}
-      <Container maxWidth="lg" sx={{ mt: 4, mb: 4, flexGrow: 1 }}>
+      <Container maxWidth="lg" sx={{ mt: 4, mb: 6, flexGrow: 1 }}>
         {/* Stats Cards for Moderators */}
         {isModerator && (
           <Grid container spacing={3} sx={{ mb: 4 }}>
             <Grid item xs={12} md={4}>
-              <Card sx={{ backgroundColor: '#1a1f2c', color: 'white' }}>
+              <Card sx={{ backgroundColor: '#1e293b', color: '#f1f5f9', border: '1px solid #475569', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.3)' }}>
                 <CardContent>
                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <Box>
-                      <Typography color="text.secondary" gutterBottom>
+                      <Typography color="#cbd5e1" gutterBottom>
                         Total Tickets
                       </Typography>
-                      <Typography variant="h4" component="div">
+                      <Typography variant="h4" component="div" sx={{ color: '#f1f5f9' }}>
                         {tickets.length}
                       </Typography>
                     </Box>
-                    <VisibilityIcon sx={{ fontSize: 40, color: '#2196f3' }} />
+                    <VisibilityIcon sx={{ fontSize: 40, color: '#2563eb' }} />
                   </Box>
                 </CardContent>
               </Card>
             </Grid>
             <Grid item xs={12} md={4}>
-              <Card sx={{ backgroundColor: '#1a1f2c', color: 'white' }}>
+              <Card sx={{ backgroundColor: '#1e293b', color: '#f1f5f9', border: '1px solid #475569', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.3)' }}>
                 <CardContent>
                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <Box>
-                      <Typography color="text.secondary" gutterBottom>
+                      <Typography color="#cbd5e1" gutterBottom>
                         Assigned to Me
                       </Typography>
-                      <Typography variant="h4" component="div">
+                      <Typography variant="h4" component="div" sx={{ color: '#f1f5f9' }}>
                         {assignedTickets.length}
                       </Typography>
                     </Box>
-                    <AssignmentIcon sx={{ fontSize: 40, color: '#ff9800' }} />
+                    <AssignmentIcon sx={{ fontSize: 40, color: '#ea580c' }} />
                   </Box>
                 </CardContent>
               </Card>
             </Grid>
             <Grid item xs={12} md={4}>
-              <Card sx={{ backgroundColor: '#1a1f2c', color: 'white' }}>
+              <Card sx={{ backgroundColor: '#1e293b', color: '#f1f5f9', border: '1px solid #475569', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.3)' }}>
                 <CardContent>
                   <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <Box>
-                      <Typography color="text.secondary" gutterBottom>
+                      <Typography color="#cbd5e1" gutterBottom>
                         Unassigned
                       </Typography>
-                      <Typography variant="h4" component="div">
+                      <Typography variant="h4" component="div" sx={{ color: '#f1f5f9' }}>
                         {unassignedTickets.length}
                       </Typography>
                     </Box>
-                    <PendingActionsIcon sx={{ fontSize: 40, color: '#f44336' }} />
+                    <PendingActionsIcon sx={{ fontSize: 40, color: '#dc2626' }} />
                   </Box>
                 </CardContent>
               </Card>
@@ -406,15 +678,16 @@ function Dashboard() {
           sx={{ 
             p: 4, 
             mb: 4, 
-            borderRadius: 2,
-            backgroundColor: '#1a1f2c',
-            color: 'white',
-            border: `2px solid ${roleInfo.color}`,
+            borderRadius: 3,
+            backgroundColor: '#1e293b',
+            color: '#f1f5f9',
+            border: '1px solid #475569',
+            boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.3)'
           }}
         >
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
-            <CreateIcon sx={{ color: roleInfo.color }} />
-            <Typography variant="h4" gutterBottom fontWeight={500}>
+            <CreateIcon sx={{ color: roleInfo.color, fontSize: 28 }} />
+            <Typography variant="h4" gutterBottom fontWeight={600} sx={{ color: '#ffffff', mb: 0 }}>
               Create New Ticket
             </Typography>
           </Box>
@@ -429,13 +702,13 @@ function Dashboard() {
               onChange={(e) => setTitle(e.target.value)}
               sx={{
                 '& .MuiOutlinedInput-root': {
-                  backgroundColor: '#272e3f',
-                  color: 'white',
-                  '& fieldset': { borderColor: '#3f4a5a' },
+                  backgroundColor: '#374151',
+                  color: '#f1f5f9',
+                  '& fieldset': { borderColor: '#6b7280' },
                   '&:hover fieldset': { borderColor: roleInfo.color },
                   '&.Mui-focused fieldset': { borderColor: roleInfo.color },
                 },
-                '& .MuiInputLabel-root': { color: '#adb5bd' },
+                '& .MuiInputLabel-root': { color: '#cbd5e1' },
                 '& .MuiInputLabel-root.Mui-focused': { color: roleInfo.color },
               }}
             />
@@ -450,13 +723,13 @@ function Dashboard() {
               onChange={(e) => setDescription(e.target.value)}
               sx={{
                 '& .MuiOutlinedInput-root': {
-                  backgroundColor: '#272e3f',
-                  color: 'white',
-                  '& fieldset': { borderColor: '#3f4a5a' },
+                  backgroundColor: '#374151',
+                  color: '#f1f5f9',
+                  '& fieldset': { borderColor: '#6b7280' },
                   '&:hover fieldset': { borderColor: roleInfo.color },
                   '&.Mui-focused fieldset': { borderColor: roleInfo.color },
                 },
-                '& .MuiInputLabel-root': { color: '#adb5bd' },
+                '& .MuiInputLabel-root': { color: '#cbd5e1' },
                 '& .MuiInputLabel-root.Mui-focused': { color: roleInfo.color },
               }}
             />
@@ -484,9 +757,11 @@ function Dashboard() {
           elevation={3} 
           sx={{ 
             p: 4, 
-            borderRadius: 2,
-            backgroundColor: '#1a1f2c',
-            color: 'white'
+            borderRadius: 3,
+            background: '#111827',
+            border: '1px solid #374151',
+            color: '#f1f5f9',
+            boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -2px rgba(0, 0, 0, 0.2)'
           }}
         >
           {isModerator ? (
@@ -496,10 +771,11 @@ function Dashboard() {
                 value={tabValue} 
                 onChange={handleTabChange}
                 sx={{
-                  '& .MuiTab-root': { color: '#adb5bd' },
+                  '& .MuiTab-root': { color: '#cbd5e1' },
                   '& .MuiTab-root.Mui-selected': { color: roleInfo.color },
                   '& .MuiTabs-indicator': { backgroundColor: roleInfo.color },
-                  mb: 3
+                  mb: 3,
+                  borderBottom: '1px solid #374151'
                 }}
               >
                 <Tab 
@@ -520,12 +796,12 @@ function Dashboard() {
               </Tabs>
 
               <TabPanel value={tabValue} index={0}>
-                <Typography variant="h5" gutterBottom fontWeight={500}>
+                <Typography variant="h5" gutterBottom fontWeight={500} sx={{ color: '#f1f5f9' }}>
                   All Tickets
                 </Typography>
                 {loading && <CircularProgress sx={{ display: 'block', mx: 'auto', my: 3 }} />}
                 {tickets.length === 0 && !loading ? (
-                  <Typography variant="body1" sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                  <Typography variant="body1" sx={{ textAlign: 'center', py: 4, color: '#cbd5e1' }}>
                     No tickets found.
                   </Typography>
                 ) : (
@@ -534,11 +810,11 @@ function Dashboard() {
               </TabPanel>
 
               <TabPanel value={tabValue} index={1}>
-                <Typography variant="h5" gutterBottom fontWeight={500}>
+                <Typography variant="h5" gutterBottom fontWeight={500} sx={{ color: '#f1f5f9' }}>
                   My Assigned Tickets
                 </Typography>
                 {assignedTickets.length === 0 ? (
-                  <Typography variant="body1" sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                  <Typography variant="body1" sx={{ textAlign: 'center', py: 4, color: '#cbd5e1' }}>
                     No tickets assigned to you yet.
                   </Typography>
                 ) : (
@@ -547,11 +823,11 @@ function Dashboard() {
               </TabPanel>
 
               <TabPanel value={tabValue} index={2}>
-                <Typography variant="h5" gutterBottom fontWeight={500}>
+                <Typography variant="h5" gutterBottom fontWeight={500} sx={{ color: '#f1f5f9' }}>
                   Unassigned Tickets
                 </Typography>
                 {unassignedTickets.length === 0 ? (
-                  <Typography variant="body1" sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                  <Typography variant="body1" sx={{ textAlign: 'center', py: 4, color: '#cbd5e1' }}>
                     All tickets are assigned!
                   </Typography>
                 ) : (
@@ -562,7 +838,7 @@ function Dashboard() {
           ) : (
             <>
               {/* Simple view for regular users */}
-              <Typography variant="h4" gutterBottom fontWeight={500} sx={{ mb: 3 }}>
+              <Typography variant="h4" gutterBottom fontWeight={500} sx={{ mb: 3, color: '#f1f5f9' }}>
                 My Tickets ({tickets.length})
               </Typography>
               
@@ -575,7 +851,7 @@ function Dashboard() {
               )}
               
               {tickets.length === 0 && !loading ? (
-                <Typography variant="body1" sx={{ textAlign: 'center', py: 4, color: 'text.secondary' }}>
+                <Typography variant="body1" sx={{ textAlign: 'center', py: 4, color: '#cbd5e1' }}>
                   No tickets found. Create your first ticket above!
                 </Typography>
               ) : (

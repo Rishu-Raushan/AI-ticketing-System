@@ -9,6 +9,9 @@ from app.routes.ws import send_ws_notification
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 
+# Import enhanced email notification service
+from app.services.email_service_enhanced import notify_ticket_created, notify_moderator_response, notify_user_comment
+
 # Event queue for background processing
 event_queue = asyncio.Queue()
 
@@ -157,6 +160,37 @@ def add_comment(ticket_id: str, user_id: str, comment: str):
         "timestamp": datetime.utcnow()
     }
     db["comments"].insert_one(comment_doc)
+    
+    # Send email notifications asynchronously
+    try:
+        # Get ticket details
+        ticket = db["tickets"].find_one({"_id": ObjectId(ticket_id)})
+        if ticket:
+            commenter = get_user_by_id(user_id)
+            
+            # If moderator commented, notify the user
+            if commenter and commenter.get('is_moderator') and ticket.get('owner_id'):
+                asyncio.create_task(notify_moderator_response(
+                    ticket_id=ticket_id,
+                    user_id=ticket['owner_id'],
+                    moderator_id=user_id,
+                    response_text=comment,
+                    is_solution=False
+                ))
+                
+            # If user commented, notify the assigned moderator
+            elif ticket.get('assigned_to_id') and user_id == ticket.get('owner_id'):
+                asyncio.create_task(notify_user_comment(
+                    ticket_id=ticket_id,
+                    moderator_id=ticket['assigned_to_id'],
+                    user_id=user_id,
+                    comment_text=comment,
+                    has_attachment=False
+                ))
+                
+    except Exception as e:
+        print(f"❌ Error sending comment notification emails: {str(e)}")
+    
     return comment_doc
 
 def get_comments(ticket_id: str):
@@ -327,27 +361,72 @@ async def process_ticket_created(data: Dict[str, Any]):
     # Try to find a moderator with matching skills
     moderators = get_moderators_with_skills(ai_result.get("required_skills", []))
     
+    # Prepare notification data
+    assigned_moderator_id = None
+    
     # If a suitable moderator is found, assign the ticket
     if moderators and len(moderators) > 0:
         # Choose the first matching moderator (could be enhanced with workload balancing)
         moderator = moderators[0]
+        assigned_moderator_id = str(moderator["_id"])
         
         # Assign the ticket
-        assign_ticket(ticket_id, str(moderator["_id"]))
+        assign_ticket(ticket_id, assigned_moderator_id)
         
         # Add assignment event
         await add_event(EventType.TICKET_ASSIGNED, {
             "ticket_id": ticket_id,
-            "assigned_to": str(moderator["_id"]),
+            "assigned_to": assigned_moderator_id,
             "assigned_to_username": moderator["username"],
             "assignment_type": "skill_match"
         })
         
         # Add a comment explaining the assignment
-        add_comment(ticket_id, str(moderator["_id"]), 
+        add_comment(ticket_id, assigned_moderator_id, 
                    f"🎯 EXPERT ASSIGNED: This ticket has been assigned to me based on my expertise in: {', '.join(ai_result.get('required_skills', []))}")
-                   
     else:
+        # No matching moderator found - keep unassigned for admin manual assignment
+        print(f"[INFO] No moderator found with skills: {ai_result.get('required_skills', [])} - keeping unassigned for admin review")
+        
+        # Get all active admins for notification purposes
+        admins = list(db["users"].find({"is_admin": True, "is_active": True}))
+        
+        if admins and len(admins) > 0:
+            # DO NOT assign to any admin - keep ticket unassigned
+            # Just mark it for manual assignment and add a system comment
+            
+            # Add explanatory comment from system (using first admin as commenter for consistency)
+            first_admin = admins[0]
+            add_comment(ticket_id, str(first_admin["_id"]), 
+                       f"⚠️ ADMIN ATTENTION: This ticket requires expertise in {', '.join(ai_result.get('required_skills', []))} which doesn't match any currently available moderator. The ticket remains unassigned and needs manual assignment by an admin.")
+                       
+            # Mark ticket for manual moderator assignment but keep it unassigned
+            db["tickets"].update_one(
+                {"_id": ObjectId(ticket_id)},
+                {"$set": {
+                    "status": TicketStatus.open.value,  # Keep in open state
+                    "assigned_to_id": None,  # Keep unassigned
+                    "needs_manual_assignment": True,
+                    "required_skills": ai_result.get("required_skills", []),
+                    "admin_notes": f"No moderator found with skills: {', '.join(ai_result.get('required_skills', []))} - needs manual assignment",
+                    "assignment_type": "awaiting_admin_assignment"
+                }}
+            )
+    
+    # Send comprehensive email notifications
+    try:
+        await notify_ticket_created(
+            ticket_id=ticket_id,
+            user_id=ticket_data["owner_id"],
+            title=ticket_data["title"],
+            moderator_id=assigned_moderator_id
+        )
+        print(f"✅ Email notifications sent for ticket {ticket_id}")
+    except Exception as e:
+        print(f"❌ Error sending email notifications for ticket {ticket_id}: {str(e)}")
+
+# Continue with the rest of the function for unassigned tickets
+async def process_unassigned_ticket_notifications(ticket_id: str, ai_result: Dict[str, Any]):
         # No matching moderator found - keep unassigned for admin manual assignment
         print(f"[INFO] No moderator found with skills: {ai_result.get('required_skills', [])} - keeping unassigned for admin review")
         

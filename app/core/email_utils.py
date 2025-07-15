@@ -1,17 +1,19 @@
 import smtplib
 from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 import os
 import asyncio
 from typing import Optional
 
-async def send_email(to_email: str, subject: str, body: str) -> bool:
+async def send_email(to_email: str, subject: str, body: str, is_html: bool = True) -> bool:
     """
     Send an email asynchronously.
     
     Args:
         to_email: Recipient's email address
         subject: Email subject
-        body: Email body content
+        body: Email body content (HTML or plain text)
+        is_html: Whether the body contains HTML content
     
     Returns:
         bool: True if email was sent successfully, False otherwise
@@ -22,8 +24,25 @@ async def send_email(to_email: str, subject: str, body: str) -> bool:
     smtp_password = os.getenv('SMTP_PASSWORD', 'yourpassword')
     from_email = os.getenv('FROM_EMAIL', smtp_user)
 
-    # Create message
-    msg = MIMEText(body)
+    # Create message - use simple MIMEText for better compatibility
+    if is_html:
+        # Create HTML email with proper DOCTYPE and structure
+        html_body = f"""<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{subject}</title>
+</head>
+<body style="margin: 0; padding: 0;">
+{body}
+</body>
+</html>"""
+        msg = MIMEText(html_body, 'html', 'utf-8')
+    else:
+        # Plain text email
+        msg = MIMEText(body, 'plain', 'utf-8')
+    
     msg['Subject'] = subject
     msg['From'] = from_email
     msg['To'] = to_email
@@ -58,10 +77,20 @@ def _send_email_sync(
 ) -> None:
     """Synchronous function to actually send the email, designed to be called from run_in_executor"""
     try:
+        print(f"[EMAIL] Connecting to SMTP server: {smtp_server}:{smtp_port}")
         with smtplib.SMTP(smtp_server, smtp_port) as server:
+            print(f"[EMAIL] Starting TLS...")
             server.starttls()
+            print(f"[EMAIL] Logging in with user: {smtp_user}")
             server.login(smtp_user, smtp_password)
+            print(f"[EMAIL] Sending email from {from_email} to {to_email}")
+            
+            # Debug: Show first part of the message
+            print(f"[EMAIL] Message preview (first 200 chars):")
+            print(message[:200] + "...")
+            
             server.sendmail(from_email, [to_email], message)
+            print(f"[EMAIL] ✅ Email sent successfully!")
     except Exception as e:
-        print(f"Error sending email: {e}")
+        print(f"[EMAIL] ❌ Error sending email: {e}")
         raise

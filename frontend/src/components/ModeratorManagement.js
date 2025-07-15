@@ -379,139 +379,298 @@ const ModeratorManagement = () => {
           }}>
             <CardContent>
               <Typography variant="h6" gutterBottom>
-                Unassigned Tickets
+                Unassigned Tickets ({unassignedTickets.length})
               </Typography>
               
-              <List>
-                {unassignedTickets.map((ticket) => (
-                  <Paper 
-                    key={ticket._id} 
-                    elevation={2}
-                    sx={{ 
-                      mb: 3, 
-                      p: 2,
-                      bgcolor: mode === 'dark' ? 'rgba(66,66,100,0.6)' : 'rgba(255,255,255,1)',
-                      border: mode === 'dark' ? '1px solid rgba(144, 202, 249, 0.12)' : '1px solid rgba(0,0,0,0.12)',
-                      borderRadius: 2,
-                      transition: 'all 0.3s ease',
-                      '&:hover': {
-                        elevation: 4,
-                        transform: 'translateY(-2px)',
-                        borderColor: mode === 'dark' ? 'rgba(144, 202, 249, 0.3)' : 'rgba(25, 118, 210, 0.3)'
-                      }
-                    }}
-                  >
-                    <ListItem
+              <Box sx={{ maxHeight: '600px', overflowY: 'auto' }}>
+                {unassignedTickets.map((ticket) => {
+                  // Dynamic color based on priority
+                  const getPriorityColor = () => {
+                    switch(ticket.priority) {
+                      case 'critical': return '#f44336';
+                      case 'high': return '#ff5722';
+                      case 'medium': return '#ff9800';
+                      case 'low': return '#4caf50';
+                      default: return '#2196f3';
+                    }
+                  };
+
+                  const priorityColor = getPriorityColor();
+                  const bestMods = findBestModerators(ticket);
+
+                  return (
+                    <Card 
+                      key={ticket._id} 
                       sx={{ 
-                        pr: 20, // Add more right padding to prevent overlap
-                        flexDirection: 'column',
-                        alignItems: 'stretch'
+                        mb: 3,
+                        background: mode === 'dark' 
+                          ? 'linear-gradient(135deg, #1e293b 0%, #334155 100%)'
+                          : 'linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)',
+                        border: `1px solid ${mode === 'dark' ? 'rgba(148, 163, 184, 0.1)' : 'rgba(0,0,0,0.08)'}`,
+                        borderRadius: 3,
+                        overflow: 'hidden',
+                        position: 'relative',
+                        '&:hover': {
+                          boxShadow: mode === 'dark' 
+                            ? '0 20px 40px rgba(0,0,0,0.4)'
+                            : '0 10px 30px rgba(0,0,0,0.15)',
+                          transform: 'translateY(-2px)',
+                          border: `1px solid ${priorityColor}40`,
+                        },
+                        transition: 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
+                        '&::before': {
+                          content: '""',
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: '4px',
+                          background: `linear-gradient(90deg, ${priorityColor} 0%, ${priorityColor}80 100%)`,
+                        }
                       }}
                     >
-                      <Box sx={{ 
-                        display: 'flex', 
-                        justifyContent: 'space-between', 
-                        alignItems: 'flex-start',
-                        width: '100%'
-                      }}>
-                        <Box sx={{ flex: 1, pr: 2 }}>
-                          <ListItemText
-                            primary={
-                              <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                                <Typography variant="subtitle1">
-                                  {ticket.title}
-                                </Typography>
-                                <Chip 
-                                  size="small" 
-                                  label={ticket.priority} 
-                                  color={
-                                    ticket.priority === 'critical' ? 'error' :
-                                    ticket.priority === 'high' ? 'warning' :
-                                    ticket.priority === 'medium' ? 'info' : 'success'
-                                  }
-                                  sx={{ ml: 1 }}
-                                />
-                              </Box>
-                            }
-                            secondary={`AI Analysis: ${ticket.ai_notes || 'Not available'}`}
-                          />
+                      <CardContent sx={{ p: 3 }}>
+                        {/* Header Section */}
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
+                          <Box sx={{ flex: 1, mr: 2 }}>
+                            <Typography 
+                              variant="h6" 
+                              sx={{ 
+                                color: mode === 'dark' ? '#f1f5f9' : '#1e293b',
+                                fontWeight: 700,
+                                fontSize: '1.1rem',
+                                lineHeight: 1.3,
+                                mb: 0.5
+                              }}
+                            >
+                              {ticket.title}
+                            </Typography>
+                            <Typography 
+                              variant="caption" 
+                              sx={{ 
+                                color: mode === 'dark' ? '#94a3b8' : '#64748b',
+                                fontWeight: 500,
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 1
+                              }}
+                            >
+                              🎫 #{ticket._id?.slice(-6) || 'N/A'}
+                              {ticket.created_at && (
+                                <>
+                                  • {new Date(ticket.created_at).toLocaleDateString()}
+                                </>
+                              )}
+                            </Typography>
+                          </Box>
+                          
+                          {/* Action Buttons */}
+                          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: '100px' }}>
+                            <Button
+                              variant="outlined"
+                              size="small"
+                              startIcon={<VisibilityIcon />}
+                              onClick={() => handleViewTicket(ticket)}
+                              sx={{
+                                borderColor: priorityColor,
+                                color: priorityColor,
+                                fontWeight: 600,
+                                fontSize: '0.75rem',
+                                '&:hover': {
+                                  backgroundColor: `${priorityColor}10`,
+                                  borderColor: priorityColor,
+                                }
+                              }}
+                            >
+                              VIEW
+                            </Button>
+                            <Button
+                              variant="contained"
+                              size="small"
+                              startIcon={<LinkIcon />}
+                              onClick={() => handleOpenAssignmentDialog(ticket)}
+                              sx={{
+                                backgroundColor: priorityColor,
+                                color: 'white',
+                                fontWeight: 600,
+                                fontSize: '0.75rem',
+                                '&:hover': {
+                                  backgroundColor: priorityColor,
+                                  filter: 'brightness(0.9)'
+                                }
+                              }}
+                            >
+                              ASSIGN
+                            </Button>
+                          </Box>
                         </Box>
-                        
-                        <Box sx={{ 
-                          display: 'flex', 
-                          flexDirection: 'column',
-                          gap: 1,
-                          minWidth: '120px',
-                          alignItems: 'stretch'
-                        }}>
-                          <Button
-                            variant="outlined"
-                            size="small"
-                            startIcon={<VisibilityIcon />}
-                            onClick={() => handleViewTicket(ticket)}
-                            sx={{
-                              bgcolor: mode === 'dark' ? 'rgba(144, 202, 249, 0.08)' : 'rgba(25, 118, 210, 0.04)',
-                              borderColor: mode === 'dark' ? '#90caf9' : '#1976d2',
-                              color: mode === 'dark' ? '#90caf9' : '#1976d2',
-                              fontWeight: 600,
-                              fontSize: '0.75rem',
-                              py: 0.5,
-                              px: 2,
-                              '&:hover': {
-                                bgcolor: mode === 'dark' ? 'rgba(144, 202, 249, 0.12)' : 'rgba(25, 118, 210, 0.08)',
-                                borderColor: mode === 'dark' ? '#90caf9' : '#1976d2',
-                              }
-                            }}
-                          >
-                            VIEW
-                          </Button>
-                          <Button
-                            variant="contained"
-                            size="small"
-                            startIcon={<LinkIcon />}
-                            onClick={() => handleOpenAssignmentDialog(ticket)}
-                            sx={{
-                              bgcolor: mode === 'dark' ? '#1976d2' : '#1976d2',
-                              color: 'white',
-                              fontWeight: 600,
-                              fontSize: '0.75rem',
-                              py: 0.5,
-                              px: 2,
-                              '&:hover': {
-                                bgcolor: mode === 'dark' ? '#1565c0' : '#1565c0',
-                              }
-                            }}
-                          >
-                            ASSIGN
-                          </Button>
-                        </Box>
-                      </Box>
-                    </ListItem>
-                    <Box sx={{ px: 2, pb: 1 }}>
-                      <Typography variant="subtitle2" color="textSecondary" sx={{ mt: 1 }}>
-                        Required Skills:
-                      </Typography>
-                      {renderSkillChips(ticket.required_skills)}
-                      
-                      <Typography variant="subtitle2" color="textSecondary" sx={{ mt: 2 }}>
-                        Recommended Moderators:
-                      </Typography>
-                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 0.5 }}>
-                        {findBestModerators(ticket).slice(0, 3).map((mod, i) => (
+
+                        {/* Priority Badge */}
+                        <Box sx={{ mb: 2 }}>
                           <Chip 
-                            key={i}
-                            avatar={<Avatar>{mod.username.charAt(0).toUpperCase()}</Avatar>}
-                            label={`${mod.username} (${mod.matchPercentage}% match)`}
-                            onClick={() => handleOpenAssignmentDialog(ticket)}
-                            size="small"
-                            sx={{ mt: 1 }}
+                            label={`${ticket.priority?.toUpperCase() || 'NORMAL'} PRIORITY`}
+                            size="small" 
+                            sx={{
+                              backgroundColor: `${priorityColor}20`,
+                              color: priorityColor,
+                              border: `1px solid ${priorityColor}40`,
+                              fontWeight: 600,
+                              fontSize: '0.75rem',
+                              height: '24px'
+                            }}
                           />
-                        ))}
-                      </Box>
-                    </Box>
-                  </Paper>
-                ))}
-              </List>
+                        </Box>
+
+                        {/* AI Analysis */}
+                        {ticket.ai_notes && (
+                          <Box sx={{ 
+                            mb: 2,
+                            p: 2,
+                            backgroundColor: mode === 'dark' ? 'rgba(59, 130, 246, 0.1)' : 'rgba(59, 130, 246, 0.05)',
+                            borderRadius: 2,
+                            border: `1px solid ${mode === 'dark' ? 'rgba(59, 130, 246, 0.2)' : 'rgba(59, 130, 246, 0.1)'}`
+                          }}>
+                            <Typography 
+                              variant="caption" 
+                              sx={{ 
+                                color: mode === 'dark' ? '#60a5fa' : '#3b82f6',
+                                fontWeight: 600,
+                                mb: 0.5,
+                                display: 'block'
+                              }}
+                            >
+                              🤖 AI ANALYSIS
+                            </Typography>
+                            <Typography 
+                              variant="body2" 
+                              sx={{ 
+                                color: mode === 'dark' ? '#e2e8f0' : '#475569',
+                                fontSize: '0.85rem',
+                                lineHeight: 1.4
+                              }}
+                            >
+                              {ticket.ai_notes.length > 100 
+                                ? `${ticket.ai_notes.substring(0, 100)}...`
+                                : ticket.ai_notes}
+                            </Typography>
+                          </Box>
+                        )}
+
+                        {/* Required Skills */}
+                        {ticket.required_skills && ticket.required_skills.length > 0 && (
+                          <Box sx={{ mb: 2 }}>
+                            <Typography 
+                              variant="caption" 
+                              sx={{ 
+                                color: mode === 'dark' ? '#94a3b8' : '#64748b',
+                                fontWeight: 600,
+                                mb: 1,
+                                display: 'block'
+                              }}
+                            >
+                              REQUIRED SKILLS
+                            </Typography>
+                            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+                              {ticket.required_skills.slice(0, 4).map((skill, index) => (
+                                <Chip 
+                                  key={index}
+                                  label={skill}
+                                  size="small"
+                                  sx={{ 
+                                    backgroundColor: mode === 'dark' ? 'rgba(59, 130, 246, 0.15)' : 'rgba(59, 130, 246, 0.1)',
+                                    color: mode === 'dark' ? '#60a5fa' : '#3b82f6',
+                                    border: `1px solid ${mode === 'dark' ? 'rgba(59, 130, 246, 0.3)' : 'rgba(59, 130, 246, 0.2)'}`,
+                                    fontSize: '0.75rem',
+                                    fontWeight: 500,
+                                    height: '22px'
+                                  }}
+                                />
+                              ))}
+                              {ticket.required_skills.length > 4 && (
+                                <Chip 
+                                  label={`+${ticket.required_skills.length - 4} more`}
+                                  size="small"
+                                  sx={{ 
+                                    backgroundColor: mode === 'dark' ? 'rgba(148, 163, 184, 0.15)' : 'rgba(148, 163, 184, 0.1)',
+                                    color: mode === 'dark' ? '#94a3b8' : '#64748b',
+                                    fontSize: '0.75rem',
+                                    height: '22px'
+                                  }}
+                                />
+                              )}
+                            </Box>
+                          </Box>
+                        )}
+
+                        {/* Recommended Moderators */}
+                        <Box sx={{ 
+                          pt: 2,
+                          borderTop: `1px solid ${mode === 'dark' ? 'rgba(148, 163, 184, 0.1)' : 'rgba(0,0,0,0.08)'}`
+                        }}>
+                          <Typography 
+                            variant="caption" 
+                            sx={{ 
+                              color: mode === 'dark' ? '#94a3b8' : '#64748b',
+                              fontWeight: 600,
+                              mb: 1,
+                              display: 'block'
+                            }}
+                          >
+                            RECOMMENDED MODERATORS
+                          </Typography>
+                          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                            {bestMods.slice(0, 3).map((mod, i) => (
+                              <Tooltip key={i} title={`${mod.matchPercentage}% skill match`}>
+                                <Chip
+                                  avatar={
+                                    <Avatar 
+                                      sx={{ 
+                                        width: 20, 
+                                        height: 20, 
+                                        fontSize: '0.75rem',
+                                        backgroundColor: mod.matchPercentage > 50 ? '#4caf50' : '#ff9800'
+                                      }}
+                                    >
+                                      {mod.username.charAt(0).toUpperCase()}
+                                    </Avatar>
+                                  }
+                                  label={`${mod.username} (${mod.matchPercentage}%)`}
+                                  size="small"
+                                  sx={{
+                                    backgroundColor: mod.matchPercentage > 50 
+                                      ? (mode === 'dark' ? 'rgba(76, 175, 80, 0.15)' : 'rgba(76, 175, 80, 0.1)')
+                                      : (mode === 'dark' ? 'rgba(255, 152, 0, 0.15)' : 'rgba(255, 152, 0, 0.1)'),
+                                    color: mod.matchPercentage > 50 
+                                      ? (mode === 'dark' ? '#81c784' : '#388e3c')
+                                      : (mode === 'dark' ? '#ffb74d' : '#f57c00'),
+                                    fontSize: '0.75rem',
+                                    fontWeight: 500
+                                  }}
+                                />
+                              </Tooltip>
+                            ))}
+                          </Box>
+                        </Box>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+                
+                {unassignedTickets.length === 0 && (
+                  <Box sx={{ 
+                    textAlign: 'center', 
+                    py: 6,
+                    color: mode === 'dark' ? '#64748b' : '#94a3b8'
+                  }}>
+                    <Typography variant="h6" sx={{ mb: 1 }}>
+                      🎉 All Caught Up!
+                    </Typography>
+                    <Typography variant="body2">
+                      No unassigned tickets at the moment.
+                    </Typography>
+                  </Box>
+                )}
+              </Box>
             </CardContent>
           </Card>
         </Grid>

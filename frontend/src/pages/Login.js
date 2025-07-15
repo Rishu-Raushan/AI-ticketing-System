@@ -86,7 +86,7 @@ function Login() {
     >
       <Paper elevation={3} sx={{ p: 4, minWidth: 320 }}>
         <Typography variant="h5" mb={2}>
-          Login
+          RNTBCI AI Service Connect Portal
         </Typography>
         <form onSubmit={handleSubmit}>
           <TextField
